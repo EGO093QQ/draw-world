@@ -117,7 +117,7 @@ export function makeMaterial(kind, texture) {
     sh.uniforms.uSpeed = speed;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + COMMON)
-      .replace('#include <begin_vertex>', `vec3 p = position; float t = uTime * uSpeed + uPhase;\n${ch.motion || ''}\nvec3 transformed = p;`);
+      .replace('#include <begin_vertex>', `vec3 p = position; float t = uPhase;\n${ch.motion || ''}\nvec3 transformed = p;`);
   };
   mat.customProgramCacheKey = () => 'creature-' + ch.code;
   return mat;

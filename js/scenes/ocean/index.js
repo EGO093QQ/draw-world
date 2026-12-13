@@ -5,6 +5,7 @@ export default {
   id: 'ocean',
   name: '海洋',
   title: '我們的海洋',
+  countText: (n) => `海裡有 ${n} 隻`,
   characters,
   createEnvironment,
   // 角色活動範圍（世界座標）

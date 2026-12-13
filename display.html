@@ -157,7 +157,7 @@ let room = q.get('room') || fixedRoom || newRoomCode();
 let takenTries = 0;
 let host = null;
 const toast = (t) => { $('toast').textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => ($('toast').textContent = ''), 4000); };
-const updateCount = () => { $('count').textContent = `海裡有 ${world.creatures.filter((c) => !c.dying).length} 隻`; };
+const updateCount = () => { const n = world.creatures.filter((c) => !c.dying).length; $('count').textContent = scene.countText ? scene.countText(n) : `共 ${n} 個作品`; };
 
 function joinUrl() {
   const u = new URL('upload.html', location.href);
@@ -219,7 +219,8 @@ function startHost() {
   showRoom();
   host = hostRoom(room, async (rec) => {
     const ch = getCharacter(rec.code);
-    if (!ch) throw new Error('這張著色紙不屬於這個場景');
+    if (!ch) throw new Error('認不出這張著色紙');
+    if (ch.scene !== scene.id) throw new Error(`這張是「${getScene(ch.scene).name}」的著色紙，大螢幕現在是「${scene.name}」場景`);
     await addCreature(rec);
     const who = labelMode === 'off' ? '' : [rec.seat ? rec.seat + '號' : '', personName(rec)].filter(Boolean).join(' ');
     toast(`${who ? who + ' 的' : '新的'}${ch.name}來了！`);
@@ -254,7 +255,7 @@ $('bDemo').onclick = () => {
 $('bUpload').onclick = () => $('file').click();
 $('file').onchange = async (e) => {
   for (const f of e.target.files) {
-    try { const r = await processPhoto(f); await addCreature({ code: r.ch.code, name: '', seat: r.seat, image: r.canvas, nameImg: r.nameCanvas }); toast(`認出來了：${r.seat ? r.seat + '號的' : ''}${r.ch.name}！`); }
+    try { const r = await processPhoto(f); if (r.ch.scene !== scene.id) throw new Error(`這張是「${getScene(r.ch.scene).name}」的著色紙，大螢幕現在是「${scene.name}」場景`); await addCreature({ code: r.ch.code, name: '', seat: r.seat, image: r.canvas, nameImg: r.nameCanvas }); toast(`認出來了：${r.seat ? r.seat + '號的' : ''}${r.ch.name}！`); }
     catch (err) { toast(err.message); }
   }
   e.target.value = '';

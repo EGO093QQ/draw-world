@@ -1,8 +1,9 @@
 // 場景登記處：新增場景（太空、草原、城市…）只要在 SCENES 加一行，
 // 並在 js/scenes/<id>/ 放 characters.js 與 scene.js。
 import ocean from '../scenes/ocean/index.js';
+import maokong from '../scenes/maokong/index.js';
 
-export const SCENES = [ocean];
+export const SCENES = [ocean, maokong];
 
 export function getScene(id) {
   return SCENES.find((s) => s.id === id) || SCENES[0];

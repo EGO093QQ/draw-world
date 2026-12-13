@@ -49,8 +49,10 @@ export function createWorld(container, scene, opts = {}) {
   container.appendChild(renderer.domElement);
   const three = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 200);
-  camera.position.set(0, 0.2, 12.5);
-  camera.lookAt(0, -0.2, -2);
+  const CAM = scene.camera || { pos: [0, 0.2, 12.5], look: [0, -0.2, -2] };
+  camera.position.set(...CAM.pos);
+  const look = new THREE.Vector3(...CAM.look);
+  camera.lookAt(look);
   const env = scene.createEnvironment(three, camera, renderer);
   const B = scene.bounds;
   const creatures = [];
@@ -61,7 +63,8 @@ export function createWorld(container, scene, opts = {}) {
     renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
     camera.aspect = w / h;
     // 畫面變窄時把鏡頭拉遠，讓整個場景都看得到
-    camera.position.z = 12.5 * Math.max(1, (16 / 9) / camera.aspect * 0.85);
+    camera.position.z = CAM.pos[2] * Math.max(1, (16 / 9) / camera.aspect * 0.85);
+    camera.lookAt(look);
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(container);
@@ -69,6 +72,7 @@ export function createWorld(container, scene, opts = {}) {
 
   function pickTarget(c) {
     const b = c.ch.behavior, y = b.yRange || [B.y[0], B.y[1]];
+    if (b.type === 'walk' && scene.walk) { const W = scene.walk; return new THREE.Vector3(rand(W.x[0], W.x[1]), W.y, rand(W.z[0], W.z[1])); }
     return new THREE.Vector3(rand(B.x[0], B.x[1]), rand(y[0], y[1]), rand(B.z[0], B.z[1]));
   }
 
@@ -93,6 +97,14 @@ export function createWorld(container, scene, opts = {}) {
     const b = ch.behavior;
     const yr = b.yRange || B.y;
     group.position.set(rec.spawnAt ? rec.spawnAt.x : rand(-5, 5), rand(yr[0], yr[1]), rand(-1, 1.2));
+    if (!kind.geometry.boundingBox) kind.geometry.computeBoundingBox();
+    c.minY = kind.geometry.boundingBox.min.y; c.maxY = kind.geometry.boundingBox.max.y;
+    if (b.type === 'walk' && scene.walk) {
+      const W = scene.walk;
+      group.position.set(rand(W.x[0], W.x[1]), W.y, rand(W.z[0], W.z[1]));
+      c.pause = 0;
+    }
+    if (b.type === 'cable' && scene.cables) { c.cable = Math.floor(Math.random() * scene.cables.length); c.s = rand(0.1, 0.9); }
     c.target = pickTarget(c);
     c.vel.set(Math.sign(c.target.x - group.position.x) * b.speed, 0, 0);
     c.yaw = c.vel.x >= 0 ? 0 : Math.PI;
@@ -146,6 +158,42 @@ export function createWorld(container, scene, opts = {}) {
     if (c.label) { c.label.position.copy(c.group.position); c.label.position.y += c.size * 0.34 + 0.28; c.label.material.opacity = c.dying ? 0 : Math.min(1, age); }
 
     const speed = b.speed;
+    if (b.type === 'cable' && scene.cables) {
+      // 纜車：沿纜線前進，到站換另一條線回程
+      let cb = scene.cables[c.cable];
+      const len = Math.hypot(cb.to[0] - cb.from[0], cb.to[1] - cb.from[1], cb.to[2] - cb.from[2]);
+      c.s += speed * dt / len;
+      if (c.s > 1) { c.s = 0; c.cable = (c.cable + 1) % scene.cables.length; cb = scene.cables[c.cable]; }
+      p.set(cb.from[0] + (cb.to[0] - cb.from[0]) * c.s, cb.from[1] + (cb.to[1] - cb.from[1]) * c.s, cb.from[2] + (cb.to[2] - cb.from[2]) * c.s);
+      p.y -= c.maxY * s * 0.97;
+      c.mesh.rotation.y = 0;
+      c.mesh.rotation.z = Math.sin(now * 1.1 + c.wobble) * 0.04;
+      c.mat.userData.phase.value += dt;
+      return;
+    }
+    if (b.type === 'walk' && scene.walk) {
+      // 在地上走：走到目標，有時停下來休息
+      const W = scene.walk;
+      if (c.pause > 0) { c.pause -= dt; c.vel.multiplyScalar(1 - Math.min(1, dt * 4)); }
+      else {
+        tmp.subVectors(c.target, p); tmp.y = 0;
+        if (tmp.length() < 0.6) { c.target = pickTarget(c); if (Math.random() < 0.5) c.pause = rand(1, 4); }
+        tmp.setLength(speed);
+        c.vel.lerp(tmp, Math.min(1, dt * 1.5));
+      }
+      p.addScaledVector(c.vel, dt);
+      p.x = clamp(p.x, W.x[0] - 1, W.x[1] + 1); p.z = clamp(p.z, W.z[0], W.z[1]);
+      const moving = c.vel.length() / speed;
+      p.y = W.y - c.minY * s + Math.abs(Math.sin(now * 4.5 + c.wobble)) * 0.04 * moving;
+      if (c.vel.length() > 0.08) {
+        const want = Math.atan2(-c.vel.z * 0.5, c.vel.x);
+        let d = want - c.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+        c.yaw += d * Math.min(1, dt * 2.5);
+      }
+      c.mesh.rotation.y = c.yaw; c.mesh.rotation.z = 0;
+      c.mat.userData.phase.value += dt * (0.15 + moving * 0.85);
+      return;
+    }
     if (p.distanceTo(c.target) < 1.2 || Math.random() < dt * 0.05) c.target = pickTarget(c);
     if (b.type === 'drift') {
       // 水母：一縮一放往上漂，慢慢沉
@@ -183,7 +231,7 @@ export function createWorld(container, scene, opts = {}) {
       const h = Math.hypot(c.vel.x, c.vel.z) || 1;
       c.mesh.rotation.z = clamp(Math.atan2(c.vel.y, h) * 0.7, -0.5, 0.5) + Math.sin(now * 3 + c.wobble) * 0.02;
     }
-    c.mat.userData.speed.value = 0.6 + c.vel.length() / Math.max(0.3, speed) * 0.4;
+    c.mat.userData.phase.value += dt * (0.6 + Math.min(1.5, c.vel.length() / Math.max(0.3, speed)) * 0.4);
   }
 
   let last = performance.now() / 1000, paused = false;
