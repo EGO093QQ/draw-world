@@ -22,7 +22,12 @@ export function hostRoom(code, onCreature, onStatus) {
       conn.on('data', async (msg) => {
         if (!msg || msg.type !== 'creature') return;
         try {
-          await onCreature({ code: msg.code, name: String(msg.name || '').slice(0, 20), image: new Blob([msg.image], { type: 'image/jpeg' }), owner: msg.clientId });
+          const seat = Number.isInteger(msg.seat) && msg.seat > 0 && msg.seat < 100 ? msg.seat : null;
+          await onCreature({
+            code: msg.code, name: String(msg.name || '').slice(0, 20), seat, owner: msg.clientId,
+            image: new Blob([msg.image], { type: 'image/jpeg' }),
+            nameImg: msg.nameImg ? new Blob([msg.nameImg], { type: 'image/jpeg' }) : null,
+          });
           conn.send({ type: 'ok' });
         } catch (e) { conn.send({ type: 'error', message: String(e.message || e) }); }
       });

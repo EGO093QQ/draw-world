@@ -26,7 +26,10 @@
   .panel header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
   .panel h2{margin:0;flex:1}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
-  .grid figure{margin:0;background:#eef7fc;border-radius:14px;padding:8px}
+  .grid figure{margin:0;background:#eef7fc;border-radius:14px;padding:8px;cursor:pointer}
+  .grid figure:hover{outline:3px solid var(--sun)}
+  .grid .nm{height:36px;max-width:100%;display:block;margin-top:6px;border-radius:6px;background:#fff}
+  .dupseat{background:#ffe2d6;color:#8a3a00;font-weight:800;border-radius:6px;padding:0 6px}
   .grid img{width:100%;display:block;border-radius:8px;background:#fff}
   .grid figcaption{font-size:14px;display:flex;justify-content:space-between;gap:6px;padding-top:6px}
   body.small .join .qr{width:96px;height:96px}
@@ -48,6 +51,8 @@
   <button id="bDemo">加入示範角色</button>
   <button id="bUpload">從電腦上傳照片</button>
   <button id="bGallery">作品牆／下載</button>
+  <button id="bLabel">名牌：關閉</button>
+  <button id="bClass">班級名單</button>
   <button id="bRoom">固定房號</button>
   <button id="bScan">掃描站</button>
   <button id="bHide">隱藏房號</button>
@@ -60,6 +65,32 @@
 <div class="panel hidden" id="panel">
   <header><h2>這堂課的作品</h2><button id="bClose" class="ghost">關閉</button></header>
   <div class="grid" id="grid"></div>
+</div>
+<div class="panel hidden" id="classPanel" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94%);max-height:92%">
+  <h2>班級與名單</h2>
+  <p class="muted">座號會從著色紙下方的塗格自動讀出。填好名單後，大螢幕就能用座號顯示姓名；沒有名單時，會顯示學生手寫的姓名欄。</p>
+  <label for="clsIn" style="font-weight:700">班級</label>
+  <input id="clsIn" maxlength="10" placeholder="例如 501" style="width:100%;margin:6px 0 12px">
+  <label for="rosterIn" style="font-weight:700">名單：一行一位「座號 姓名」（可以直接從 Excel 複製貼上）</label>
+  <textarea id="rosterIn" rows="9" style="width:100%;font:inherit;font-size:16px;padding:10px;border-radius:12px;border:2px solid #b9d4e6;margin-top:6px" placeholder="1 王小明&#10;2 陳美玲&#10;3 林志豪"></textarea>
+  <p class="muted" id="rosterInfo"></p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="bClassSave">儲存</button><button id="bClassClose" class="ghost">取消</button></div>
+</div>
+<div class="panel hidden" id="editPanel" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94%);max-height:92%;z-index:7">
+  <h2 id="editTitle">修改作品</h2>
+  <img id="editImg" alt="" style="width:100%;border-radius:12px;background:#eef7fc;margin:10px 0">
+  <img id="editName" alt="手寫姓名" style="max-width:100%;height:56px;border-radius:8px;background:#fff">
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0">
+    <div style="flex:0 1 120px"><label for="editSeat" style="font-weight:700">座號</label><input id="editSeat" inputmode="numeric" maxlength="2" style="width:100%"></div>
+    <div style="flex:1 1 200px"><label for="editNm" style="font-weight:700">名字（可不填，有名單會自動帶入）</label><input id="editNm" maxlength="12" style="width:100%"></div>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="bEditSave">儲存</button><button id="bEditDel" style="background:#c0392b">刪除這個作品</button><button id="bEditClose" class="ghost">取消</button></div>
+</div>
+<div class="panel hidden" id="dupPanel" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,94%);max-height:92%;z-index:6">
+  <h2 id="dupTitle">座號重複</h2>
+  <p class="muted">同一個座號收到兩張作品，可能是塗錯座號，或同一位學生又傳了一張。</p>
+  <div class="grid" id="dupGrid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))"></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button id="bDupNew">只留新的</button><button id="bDupOld" class="ghost">只留舊的</button><button id="bDupBoth" class="ghost">兩張都留</button></div>
 </div>
 <div class="panel hidden" id="roomPanel" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92%)">
   <h2>固定房號</h2>
@@ -84,7 +115,7 @@ import { createWorld } from './js/core/world.js';
 import { demoTexture } from './js/core/art.js';
 import { processPhoto } from './js/core/vision.js';
 import { hostRoom, newRoomCode } from './js/core/net.js';
-import { saveCreature, roomCreatures, clearRoom } from './js/core/store.js';
+import { saveCreature, roomCreatures, clearRoom, deleteCreature } from './js/core/store.js';
 import { TEX } from './js/core/sheet.js';
 
 const $ = (id) => document.getElementById(id);
@@ -92,11 +123,31 @@ const q = new URLSearchParams(location.search);
 const scene = getScene(q.get('scene'));
 document.title = `${scene.title}｜力行畫世界`;
 let world;
-try { world = createWorld($('stage'), scene, { max: +(q.get('max') || 60) }); }
+// ---- 名牌設定 ----
+const MODES = [['off', '關閉'], ['full', '班級座號姓名'], ['name', '只有姓名'], ['seatname', '座號姓名']];
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+let labelMode = lsGet('dw-label-mode') || 'full';
+let cls = lsGet('dw-class') || '';
+let roster = parseRoster(lsGet('dw-roster-' + cls) || '');
+function parseRoster(text) {
+  const m = new Map();
+  for (const line of text.split(/\r?\n/)) { const k = line.trim().match(/^(\d{1,2})[\s,，、.\t]+(.+)$/); if (k) m.set(+k[1], k[2].trim()); }
+  return m;
+}
+function personName(rec) { return (rec.seat && roster.get(rec.seat)) || rec.name || ''; }
+function labelFor(rec) {
+  if (labelMode === 'off' || !rec) return null;
+  const nm = personName(rec), seat = rec.seat ? rec.seat + '號' : '';
+  const useImage = !nm && !!rec.nameImg;
+  if (labelMode === 'name') return { text: nm, useImage };
+  if (labelMode === 'seatname') return { text: [seat, nm].filter(Boolean).join(' '), useImage };
+  return { text: [rec.cls ? rec.cls + '班' : '', seat, nm].filter(Boolean).join(' '), useImage };
+}
+try { world = createWorld($('stage'), scene, { max: +(q.get('max') || 60), labelFor }); }
 catch (e) {
   console.error(e);
   $('stage').innerHTML = '<p style="padding:200px 24px;text-align:center;font-size:22px">這台電腦的瀏覽器無法顯示 3D（WebGL）。請改用 Chrome 或 Edge，並確認「使用硬體加速」已開啟。</p>';
-  world = { add: async () => {}, creatures: [], clear() {} };
+  world = { add: async () => {}, creatures: [], clear() {}, remove() {}, update() {}, refreshLabels() {} };
 }
 window.world = world;
 
@@ -123,14 +174,45 @@ function showRoom() {
   $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
 
+const records = new Map();   // 這堂課的作品（id → 資料）
+const toBlob = (c, q = 0.88) => (c instanceof Blob || !c ? c : new Promise((ok) => c.toBlob(ok, 'image/jpeg', q)));
 async function addCreature(rec, save = true) {
-  const r = { id: rec.id || crypto.randomUUID(), room, time: Date.now(), ...rec };
-  if (!(r.image instanceof Blob)) r.image = await new Promise((ok) => r.image.toBlob(ok, 'image/jpeg', 0.88));
-  if (save) saveCreature(r);
+  const r = { id: rec.id || crypto.randomUUID(), room, cls, time: Date.now(), ...rec };
+  r.image = await toBlob(r.image); r.nameImg = await toBlob(r.nameImg, 0.8);
+  const dup = r.seat ? [...records.values()].find((x) => x.seat === r.seat) : null;
+  if (save) { saveCreature(r); records.set(r.id, r); }
   await world.add(r);
   updateCount();
+  if (dup && save) askDuplicate(dup, r);
   return r;
 }
+function removeRecord(id) { records.delete(id); deleteCreature(id); world.remove(id); updateCount(); }
+
+// ---- 座號重複：讓老師選 ----
+const dupQueue = [];
+function askDuplicate(oldR, newR) { dupQueue.push([oldR, newR]); if (dupQueue.length === 1) showDup(); }
+function figureFor(r, tag) {
+  const fig = document.createElement('figure');
+  const img = document.createElement('img'); img.src = URL.createObjectURL(r.image); img.alt = '';
+  const cap = document.createElement('figcaption');
+  cap.textContent = `${tag}・${getCharacter(r.code)?.name || ''}・${new Date(r.time).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}`;
+  fig.append(img);
+  if (r.nameImg) { const n = document.createElement('img'); n.className = 'nm'; n.src = URL.createObjectURL(r.nameImg); n.alt = '手寫姓名'; fig.append(n); }
+  fig.append(cap);
+  return fig;
+}
+function showDup() {
+  const pair = dupQueue[0];
+  if (!pair) { $('dupPanel').classList.add('hidden'); return; }
+  const [o, n] = pair;
+  $('dupTitle').textContent = `座號 ${n.seat} 重複了${personName(n) ? '（' + personName(n) + '）' : ''}`;
+  $('dupGrid').replaceChildren(figureFor(o, '舊的'), figureFor(n, '新的'));
+  $('dupPanel').classList.remove('hidden');
+}
+const dupDone = (fn) => () => { const [o, n] = dupQueue.shift(); fn(o, n); showDup(); };
+$('bDupNew').onclick = dupDone((o) => removeRecord(o.id));
+$('bDupOld').onclick = dupDone((o, n) => removeRecord(n.id));
+$('bDupBoth').onclick = dupDone(() => {});
 
 function startHost() {
   host && host.close();
@@ -139,7 +221,8 @@ function startHost() {
     const ch = getCharacter(rec.code);
     if (!ch) throw new Error('這張著色紙不屬於這個場景');
     await addCreature(rec);
-    toast(`${rec.name || '新朋友'} 的${ch.name}來了！`);
+    const who = labelMode === 'off' ? '' : [rec.seat ? rec.seat + '號' : '', personName(rec)].filter(Boolean).join(' ');
+    toast(`${who ? who + ' 的' : '新的'}${ch.name}來了！`);
   }, (s, detail) => {
     const m = { open: '✓ 已連線，可以開始上傳', reconnecting: '重新連線中…', error: '連線問題：' + (detail || ''), taken: '房號被占用，換一個' };
     $('status').textContent = m[s] || s;
@@ -159,7 +242,7 @@ startHost();
 addEventListener('pagehide', () => { host && host.close(); host = null; });
 addEventListener('pageshow', (e) => { if (e.persisted) { takenTries = 0; startHost(); } });
 const saved = await Promise.race([roomCreatures(room), new Promise((ok) => setTimeout(() => ok([]), 3000))]);
-for (const r of saved) { try { await world.add(r); } catch (e) { console.warn(e); } }
+for (const r of saved) { records.set(r.id, r); try { await world.add(r); } catch (e) { console.warn(e); } }
 updateCount();
 
 // ---- 工具列 ----
@@ -171,7 +254,7 @@ $('bDemo').onclick = () => {
 $('bUpload').onclick = () => $('file').click();
 $('file').onchange = async (e) => {
   for (const f of e.target.files) {
-    try { const r = await processPhoto(f); await addCreature({ code: r.ch.code, name: '', image: r.canvas }); toast(`認出來了：${r.ch.name}！`); }
+    try { const r = await processPhoto(f); await addCreature({ code: r.ch.code, name: '', seat: r.seat, image: r.canvas, nameImg: r.nameCanvas }); toast(`認出來了：${r.seat ? r.seat + '號的' : ''}${r.ch.name}！`); }
     catch (err) { toast(err.message); }
   }
   e.target.value = '';
@@ -180,28 +263,75 @@ document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', (e) => { e.preventDefault(); const dt = new DataTransfer(); [...e.dataTransfer.files].forEach((f) => dt.items.add(f)); $('file').files = dt.files; $('file').onchange({ target: $('file') }); });
 $('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 $('bHide').onclick = () => { $('join').classList.toggle('hidden'); $('bHide').textContent = $('join').classList.contains('hidden') ? '顯示房號' : '隱藏房號'; };
-$('bGallery').onclick = async () => {
-  const list = await roomCreatures(room);
+function renderGallery() {
+  const list = [...records.values()].sort((x, y) => (x.seat || 999) - (y.seat || 999) || x.time - y.time);
   $('grid').innerHTML = list.length ? '' : '<p>這堂課還沒有作品。</p>';
+  const seen = new Map(); list.forEach((r) => r.seat && seen.set(r.seat, (seen.get(r.seat) || 0) + 1));
   list.forEach((r, i) => {
-    const url = URL.createObjectURL(r.image);
-    const fig = document.createElement('figure');
-    const img = document.createElement('img'); img.src = url; img.alt = '';
-    const cap = document.createElement('figcaption');
-    const nm = document.createElement('span'); nm.textContent = `${r.name || '（沒寫名字）'}・${getCharacter(r.code)?.name || ''}`;
-    const a = document.createElement('a'); a.href = url; a.download = `${room}-${i + 1}-${r.name || 'art'}.jpg`; a.textContent = '下載';
-    cap.append(nm, a); fig.append(img, cap); $('grid').append(fig);
+    const fig = figureFor(r, '');
+    const cap = fig.querySelector('figcaption'); cap.textContent = '';
+    const nm = document.createElement('span');
+    nm.textContent = `${r.seat ? r.seat + '號 ' : '（沒有座號）'}${personName(r)}・${getCharacter(r.code)?.name || ''}`;
+    if (r.seat && seen.get(r.seat) > 1) nm.className = 'dupseat';
+    const a = document.createElement('a'); a.href = fig.querySelector('img').src; a.textContent = '下載';
+    a.download = `${cls || room}-${r.seat || 'x' + (i + 1)}-${personName(r) || getCharacter(r.code)?.id}.jpg`;
+    a.onclick = (e) => e.stopPropagation();
+    cap.append(nm, a);
+    fig.onclick = () => openEdit(r);
+    $('grid').append(fig);
   });
-  $('panel').classList.remove('hidden');
+}
+let editing = null;
+function openEdit(r) {
+  editing = r;
+  $('editTitle').textContent = `修改作品・${getCharacter(r.code)?.name || ''}`;
+  $('editImg').src = URL.createObjectURL(r.image);
+  $('editName').classList.toggle('hidden', !r.nameImg);
+  if (r.nameImg) $('editName').src = URL.createObjectURL(r.nameImg);
+  $('editSeat').value = r.seat || ''; $('editNm').value = r.name || '';
+  $('editPanel').classList.remove('hidden');
+}
+$('bEditClose').onclick = () => $('editPanel').classList.add('hidden');
+$('bEditSave').onclick = () => {
+  const seat = parseInt($('editSeat').value, 10);
+  Object.assign(editing, { seat: seat > 0 && seat < 100 ? seat : null, name: $('editNm').value.trim() });
+  saveCreature(editing); world.update(editing.id, { seat: editing.seat, name: editing.name });
+  $('editPanel').classList.add('hidden'); renderGallery();
 };
+$('bEditDel').onclick = () => { removeRecord(editing.id); $('editPanel').classList.add('hidden'); renderGallery(); };
+$('bGallery').onclick = () => { renderGallery(); $('panel').classList.remove('hidden'); };
 $('bClose').onclick = () => $('panel').classList.add('hidden');
+function showLabelBtn() { $('bLabel').textContent = '名牌：' + MODES.find((m) => m[0] === labelMode)[1]; }
+showLabelBtn();
+$('bLabel').onclick = () => {
+  const i = MODES.findIndex((m) => m[0] === labelMode);
+  labelMode = MODES[(i + 1) % MODES.length][0]; ls.set('dw-label-mode', labelMode);
+  showLabelBtn(); world.refreshLabels(); toast('名牌：' + MODES.find((m) => m[0] === labelMode)[1]);
+};
+addEventListener('keydown', (e) => { if (e.key === 'n' || e.key === 'N') { if (!/INPUT|TEXTAREA/.test(document.activeElement.tagName)) $('bLabel').click(); } });
+$('bClass').onclick = () => {
+  $('clsIn').value = cls; $('rosterIn').value = lsGet('dw-roster-' + cls) || '';
+  $('rosterInfo').textContent = roster.size ? `目前名單有 ${roster.size} 位。` : '目前沒有名單。';
+  $('classPanel').classList.remove('hidden');
+};
+$('rosterIn').oninput = () => { $('rosterInfo').textContent = `讀到 ${parseRoster($('rosterIn').value).size} 位。`; };
+$('clsIn').onchange = () => { const v = $('clsIn').value.trim(); if (lsGet('dw-roster-' + v) && !$('rosterIn').value.trim()) $('rosterIn').value = lsGet('dw-roster-' + v); };
+$('bClassClose').onclick = () => $('classPanel').classList.add('hidden');
+$('bClassSave').onclick = () => {
+  cls = $('clsIn').value.trim(); ls.set('dw-class', cls);
+  ls.set('dw-roster-' + cls, $('rosterIn').value);
+  roster = parseRoster($('rosterIn').value);
+  // 這堂課的作品都套用新的班級
+  for (const r of records.values()) { r.cls = cls; saveCreature(r); world.update(r.id, { cls }); }
+  $('classPanel').classList.add('hidden'); toast(`已儲存 ${cls ? cls + ' 班' : ''}名單（${roster.size} 位）`);
+};
 $('bRoom').onclick = () => { $('roomIn').value = fixedRoom || room; $('roomNow').textContent = fixedRoom ? `目前固定房號：${fixedRoom}` : '目前沒有固定房號（每堂課隨機）。'; $('roomPanel').classList.remove('hidden'); };
 $('bRoomClose').onclick = () => $('roomPanel').classList.add('hidden');
 $('bRoomSave').onclick = async () => {
   const v = $('roomIn').value.trim();
   if (!/^\d{4}$/.test(v)) { $('roomIn').focus(); return; }
   fixedRoom = v; ls.set('dw-fixed-room', v);
-  if (v !== room) { room = v; takenTries = 0; startHost(); for (const r of await roomCreatures(room)) await world.add(r); }
+  if (v !== room) { room = v; takenTries = 0; startHost(); for (const r of await roomCreatures(room)) { records.set(r.id, r); await world.add(r); } }
   $('roomPanel').classList.add('hidden'); toast('已固定房號 ' + v);
 };
 $('bRoomOff').onclick = () => { fixedRoom = null; ls.set('dw-fixed-room', null); $('roomPanel').classList.add('hidden'); toast('已取消固定房號，下次結束課程會換新房號'); };
@@ -209,7 +339,7 @@ $('bScan').onclick = () => { const u = new URL('scan.html', location.href); u.se
 $('bEnd').onclick = () => $('endPanel').classList.remove('hidden');
 $('bEndNo').onclick = () => $('endPanel').classList.add('hidden');
 $('bEndYes').onclick = async () => {
-  await clearRoom(room); world.clear();
+  await clearRoom(room); world.clear(); records.clear();
   if (!fixedRoom) { room = newRoomCode(); takenTries = 0; startHost(); }
   updateCount();
   $('endPanel').classList.add('hidden'); toast('新的一堂課開始了！房號 ' + room);

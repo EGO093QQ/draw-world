@@ -54,6 +54,7 @@
 <script type="module">
 import { quickLocate, processPhoto } from './js/core/vision.js';
 import { sendCreature } from './js/core/net.js';
+import { buildPayload } from './js/core/payload.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -112,12 +113,13 @@ async function capture(code) {
   $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 60);
   try {
     const r = await processPhoto(c);
-    const blob = await new Promise((ok) => r.canvas.toBlob(ok, 'image/jpeg', 0.85));
-    await sendCreature(room, { code: r.ch.code, name: '', clientId: clientId + ':' + Date.now(), image: await blob.arrayBuffer() });
+    const payload = await buildPayload(r, { seat: r.seat, clientId });
+    await sendCreature(room, payload);
+    const blob = new Blob([payload.image], { type: 'image/jpeg' });
     sent++; $('count').textContent = `已送出 ${sent} 張`;
     const img = document.createElement('img'); img.src = URL.createObjectURL(blob); img.alt = r.ch.name;
     $('thumbs').prepend(img); while ($('thumbs').children.length > 6) $('thumbs').lastChild.remove();
-    beep(true); setState(`✓ ${r.ch.name}送出了！請把紙拿開`, 'ok');
+    beep(true); setState(`✓ ${r.seat ? r.seat + ' 號的' : ''}${r.ch.name}送出了！${r.seat ? '' : '（沒讀到座號）'}請把紙拿開`, 'ok');
   } catch (e) {
     beep(false); setState(e.message || String(e), 'err');
   }

@@ -55,8 +55,11 @@
   <div class="card hidden" id="resultCard">
     <h2 id="found">認出來了！</h2>
     <div class="preview" id="preview"></div>
-    <label for="name">你的名字（會顯示在大螢幕上）</label>
-    <input id="name" maxlength="12" placeholder="例如：小明">
+    <div class="row" style="margin-top:6px">
+      <div style="flex:0 1 120px"><label for="seat">座號</label><input id="seat" inputmode="numeric" maxlength="2" placeholder="例如 7"></div>
+      <div><label for="name">名字（可以不填）</label><input id="name" maxlength="12" placeholder="例如：小明"></div>
+    </div>
+    <p class="muted" id="seatNote" style="margin:6px 0 0"></p>
     <div class="row" style="margin-top:14px">
       <button class="big" id="send">送進大海 🌊</button>
     </div>
@@ -72,6 +75,7 @@
 import { processPhoto } from './js/core/vision.js';
 import { maskCanvas } from './js/core/art.js';
 import { sendCreature } from './js/core/net.js';
+import { buildPayload } from './js/core/payload.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -108,6 +112,8 @@ $('file').onchange = async (e) => {
     g.globalCompositeOperation = 'source-in'; g.drawImage(result.canvas, 0, 0);
     $('preview').replaceChildren(c);
     $('found').textContent = `認出來了：${result.ch.name}！`;
+    $('seat').value = result.seat || '';
+    $('seatNote').textContent = result.seat ? `從紙上讀到座號 ${result.seat}，不對可以改。` : '紙上的座號沒讀到，請自己填。';
     $('shootCard').classList.add('hidden'); $('resultCard').classList.remove('hidden');
     $('sendMsg').classList.add('hidden'); $('send').disabled = false;
   } catch (err) {
@@ -118,9 +124,8 @@ async function quickSend() {
   const li = document.createElement('li'); li.textContent = `${result.ch.name}：傳送中…`; $('log').prepend(li);
   if (!room) { li.textContent = '請先輸入房號'; $('roomCard').classList.remove('hidden'); return; }
   try {
-    const blob = await new Promise((ok) => result.canvas.toBlob(ok, 'image/jpeg', 0.85));
-    await sendCreature(room, { code: result.ch.code, name: '', clientId: clientId + ':' + Date.now(), image: await blob.arrayBuffer() });
-    li.textContent = `✓ ${result.ch.name} 已送出`; $('shoot').textContent = '📷 拍下一張';
+    await sendCreature(room, await buildPayload(result, { seat: result.seat, clientId }));
+    li.textContent = `✓ ${result.seat ? result.seat + ' 號 ' : '（沒讀到座號）'}${result.ch.name} 已送出`; $('shoot').textContent = '📷 拍下一張';
   } catch (err) { li.textContent = `✗ ${result.ch.name}：${err.message}`; }
 }
 $('quick').checked = store.get('dw-quick') === '1';
@@ -133,8 +138,8 @@ $('send').onclick = async () => {
   $('send').disabled = true; $('send').textContent = '傳送中…';
   const m = $('sendMsg'); m.classList.add('hidden');
   try {
-    const blob = await new Promise((ok) => result.canvas.toBlob(ok, 'image/jpeg', 0.85));
-    await sendCreature(room, { code: result.ch.code, name, clientId: clientId + ':' + result.ch.code + ':' + Date.now(), image: await blob.arrayBuffer() });
+    const seat = parseInt($('seat').value, 10);
+    await sendCreature(room, await buildPayload(result, { name, seat: seat > 0 && seat < 100 ? seat : null, clientId }));
     m.textContent = '成功！快看大螢幕 🎉'; m.className = 'msg ok';
     $('send').textContent = '已送出';
   } catch (err) {

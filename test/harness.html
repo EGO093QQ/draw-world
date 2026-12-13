@@ -1,22 +1,27 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>test</title></head><body>
 <script src="../js/lib/cv.js"></script><script src="../js/lib/aruco.js"></script>
 <script type="module">
-import { PAGE, BOX, ART, MARKER, MARKER_POS, markerId, markerSVG } from '../js/core/sheet.js';
+import { BOX, SEAT, NAMEBOX } from '../js/core/sheet.js';
+import { sheetSVG } from '../js/core/sheetsvg.js';
 import { getScene, getCharacter } from '../js/core/registry.js';
 import { characterSVG, demoTexture } from '../js/core/art.js';
 import { processPhoto } from '../js/core/vision.js';
 const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 // 畫一張「學生塗好色」的著色紙（10 px/mm）
-window.coloredSheet = async (code, seed) => {
+window.coloredSheet = async (code, seed, seat, name) => {
   const ch = getCharacter(code);
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="2970" height="2100" viewBox="0 0 ${PAGE.w} ${PAGE.h}"><rect width="${PAGE.w}" height="${PAGE.h}" fill="#fff"/>`;
-  for (let k = 0; k < 4; k++) s += markerSVG(markerId(code, k), MARKER_POS[k][0], MARKER_POS[k][1], MARKER);
-  s += `<g transform="translate(${BOX.x} ${BOX.y}) scale(${BOX.w / ART.w})">${characterSVG(ch)}</g></svg>`;
-  const img = await load('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s));
+  const svg = sheetSVG(ch, getScene(ch.scene)).replace(/width="[^"]+mm" height="[^"]+mm"/, 'width="2970" height="2100"');
+  const img = await load('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
   const c = document.createElement('canvas'); c.width = 2970; c.height = 2100;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0);
   g.globalCompositeOperation = 'multiply';
   g.drawImage(demoTexture(ch, 1040, 650, seed), BOX.x * 10, BOX.y * 10, BOX.w * 10, BOX.h * 10);
+  g.globalCompositeOperation = 'source-over';
+  if (seat) {
+    g.fillStyle = 'rgba(40,40,50,0.85)';
+    for (const b of [SEAT.tens[Math.floor(seat / 10)], SEAT.ones[seat % 10]]) { g.beginPath(); g.arc(b.x * 10 + 2, b.y * 10 - 1, SEAT.r * 10 * 0.9, 0, 7); g.fill(); }
+  }
+  if (name) { g.fillStyle = '#1a2a6c'; g.font = '150px serif'; g.fillText(name, NAMEBOX.x * 10 + 200, NAMEBOX.y * 10 + 190); }
   return c.toDataURL('image/png');
 };
 window.runPipeline = async (url) => {
@@ -24,7 +29,7 @@ window.runPipeline = async (url) => {
   const t0 = performance.now();
   try {
     const r = await processPhoto(blob);
-    return { ok: true, id: r.ch.id, found: r.found, ms: Math.round(performance.now() - t0), tex: r.canvas.toDataURL('image/jpeg', 0.9) };
+    return { ok: true, id: r.ch.id, found: r.found, seat: r.seat, name: r.nameCanvas.toDataURL('image/png'), ms: Math.round(performance.now() - t0), tex: r.canvas.toDataURL('image/jpeg', 0.9) };
   } catch (e) { return { ok: false, err: String(e.message || e) }; }
 };
 window.ready = true;

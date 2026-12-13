@@ -1,5 +1,5 @@
 // 拍照 → 找四角定位方塊 → 透視校正 → 顏色校正 → 角色貼圖。全部在手機瀏覽器內完成，不用 AI。
-import { BOX, TEX, ART, PAGE, markerCorners, decodeMarker } from './sheet.js';
+import { BOX, TEX, ART, PAGE, SEAT, NAMEBOX, markerCorners, decodeMarker } from './sheet.js';
 import { getCharacter } from './registry.js';
 import { maskCanvas } from './art.js';
 
@@ -97,15 +97,18 @@ export function locateSheet(canvas) {
 }
 
 // 把著色區拉正成 TEX 大小的圖（雙線性取樣）
-export function warpBox(canvas, H, w = TEX.w, h = TEX.h) {
-  const sg = canvas.getContext('2d', { willReadFrequently: true });
-  const src = sg.getImageData(0, 0, canvas.width, canvas.height);
+function pixels(canvas) {
+  if (!canvas._px) canvas._px = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height);
+  return canvas._px;
+}
+export function warpBox(canvas, H, w = TEX.w, h = TEX.h, R = BOX) {
+  const src = pixels(canvas);
   const sd = src.data, sw = src.width, sh = src.height;
   const out = new ImageData(w, h), od = out.data;
   for (let y = 0; y < h; y++) {
-    const my = BOX.y + (y + 0.5) * BOX.h / h;
+    const my = R.y + (y + 0.5) * R.h / h;
     for (let x = 0; x < w; x++) {
-      const mx = BOX.x + (x + 0.5) * BOX.w / w;
+      const mx = R.x + (x + 0.5) * R.w / w;
       let [u, v] = applyH(H, mx, my);
       u -= 0.5; v -= 0.5;
       const o = (y * w + x) * 4;
@@ -179,6 +182,50 @@ export function normalizeColors(img, ch) {
   return img;
 }
 
+// 讀座號塗格：每個圓圈裡面有多黑。回傳座號（1–39）或 null
+function lumAt(canvas, H, x, y) {
+  const { data, width, height } = pixels(canvas);
+  const [u, v] = applyH(H, x, y);
+  const i = (Math.round(v) * width + Math.round(u)) * 4;
+  if (u < 0 || v < 0 || u >= width || v >= height) return 255;
+  return 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2];
+}
+export function readSeat(canvas, H) {
+  const r = SEAT.r, inner = [], ring = [];
+  for (let a = -1; a <= 1; a += 0.2) for (let b = -1; b <= 1; b += 0.2) if (a * a + b * b <= 1) inner.push([a * r * 0.62, b * r * 0.62]);
+  for (let k = 0; k < 16; k++) { const t = k / 16 * Math.PI * 2; ring.push([Math.cos(t) * r * 1.45, Math.sin(t) * r * 1.45]); }
+  const score = (row) => row.map((bb) => {
+    const paper = ring.map(([dx, dy]) => lumAt(canvas, H, bb.x + dx, bb.y + dy)).sort((p, q) => p - q);
+    const white = paper[Math.floor(paper.length * 0.75)] || 1;
+    const m = inner.reduce((s2, [dx, dy]) => s2 + lumAt(canvas, H, bb.x + dx, bb.y + dy), 0) / inner.length;
+    return { d: bb.d, dark: 1 - m / white };
+  });
+  const pick = (row) => {
+    const sc = score(row).sort((p, q) => q.dark - p.dark);
+    if (sc[0].dark > 0.35 && sc[0].dark - sc[1].dark > 0.15) return sc[0].d;
+    if (sc[0].dark > 0.35) return -1; // 塗了不只一個
+    return null;
+  };
+  const t = pick(SEAT.tens), o = pick(SEAT.ones);
+  if (o === null || o === -1 || t === -1) return null;
+  const seat = (t || 0) * 10 + o;
+  return seat > 0 ? seat : null;
+}
+
+// 擷取手寫姓名欄（拉正＋自動亮度）
+export function nameImage(canvas, H) {
+  const w = 408, h = Math.round(408 * NAMEBOX.h / NAMEBOX.w);
+  const img = warpBox(canvas, H, w, h, NAMEBOX);
+  const d = img.data, lum = [];
+  for (let i = 0; i < d.length; i += 16) lum.push(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]);
+  lum.sort((a, b) => a - b);
+  const lo = lum[Math.floor(lum.length * 0.01)], hi = lum[Math.floor(lum.length * 0.7)];
+  for (let i = 0; i < d.length; i += 4) { const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; d[i] = d[i + 1] = d[i + 2] = Math.max(0, Math.min(255, (l - lo) / Math.max(20, hi - lo) * 255)); }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').putImageData(img, 0, 0);
+  return c;
+}
+
 // 一條龍：檔案 → { ch, canvas(貼圖) }
 export async function processPhoto(file) {
   const photo = file instanceof HTMLCanvasElement ? file : await loadImage(file);
@@ -187,7 +234,7 @@ export async function processPhoto(file) {
   const c = document.createElement('canvas');
   c.width = img.width; c.height = img.height;
   c.getContext('2d').putImageData(img, 0, 0);
-  return { ch, canvas: c, found };
+  return { ch, canvas: c, found, seat: readSeat(photo, H), nameCanvas: nameImage(photo, H) };
 }
 
 // 即時掃描用：只在一個解析度快速找方塊，回傳最多記號的角色與各記號中心（照片像素）

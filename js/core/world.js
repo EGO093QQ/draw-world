@@ -6,21 +6,24 @@ import { getKind, makeMaterial, textureFrom, timeUniform } from './creature.js';
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-function labelSprite(text) {
+// 名牌：文字＋（沒有打字姓名時）手寫姓名圖
+function labelSprite(text, img) {
+  const H = 64, pad = 22;
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
-  const font = '700 44px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
+  const font = '700 40px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
   g.font = font;
-  const w = Math.ceil(g.measureText(text).width) + 48;
-  c.width = w; c.height = 72;
-  g.font = font;
-  g.fillStyle = 'rgba(255,255,255,0.92)';
-  g.beginPath(); g.roundRect(2, 2, w - 4, 68, 34); g.fill();
-  g.fillStyle = '#0d2238'; g.textBaseline = 'middle'; g.textAlign = 'center';
-  g.fillText(text, w / 2, 38);
+  const tw = text ? Math.ceil(g.measureText(text).width) : 0;
+  const iw = img ? Math.round(img.width * (H - 10) / img.height) : 0;
+  const w = pad * 2 + tw + (tw && iw ? 12 : 0) + iw;
+  c.width = Math.max(w, H); c.height = H;
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.beginPath(); g.roundRect(1, 1, c.width - 2, H - 2, H / 2); g.fill();
+  if (text) { g.font = font; g.fillStyle = '#0d2238'; g.textBaseline = 'middle'; g.fillText(text, pad, H / 2 + 2); }
+  if (img) g.drawImage(img, pad + tw + (tw ? 12 : 0), 5, iw, H - 10);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
-  s.scale.set(w / 72 * 0.42, 0.42, 1);
+  s.scale.set(c.width / H * 0.46, 0.46, 1);
   s.renderOrder = 10;
   return s;
 }
@@ -95,17 +98,29 @@ export function createWorld(container, scene, opts = {}) {
     c.yaw = c.vel.x >= 0 ? 0 : Math.PI;
     group.scale.setScalar(0.001);
     three.add(group);
-    if (rec.name && opts.labels !== false) {
-      c.label = labelSprite(rec.name);
-      three.add(c.label);
-      c.labelUntil = c.born + (opts.labelSeconds || 12);
-    }
+    c.rec = rec;
+    if (rec.nameImg) { try { c.nameCanvas = await toCanvas(rec.nameImg); } catch {} }
+    setLabel(c);
     env.burst && env.burst(group.position, 40);
     creatures.push(c);
     if (existing) remove(existing.id);
     const alive = creatures.filter((x) => !x.dying);
     if (alive.length > max) remove(alive[0].id);
     return c;
+  }
+
+  // 依目前設定重畫名牌（opts.labelFor(rec) 回傳 { text, useImage } 或 null）
+  function setLabel(c) {
+    if (c.label) { three.remove(c.label); c.label.material.map.dispose(); c.label.material.dispose(); c.label = null; }
+    const L = opts.labelFor ? opts.labelFor(c.rec) : (c.rec.name ? { text: c.rec.name } : null);
+    if (!L || (!L.text && !(L.useImage && c.nameCanvas))) return;
+    c.label = labelSprite(L.text, L.useImage ? c.nameCanvas : null);
+    three.add(c.label);
+  }
+  function refreshLabels() { creatures.forEach((c) => !c.dying && setLabel(c)); }
+  function update(id, patch) {
+    const c = creatures.find((x) => x.id === id && !x.dying);
+    if (c) { Object.assign(c.rec, patch); setLabel(c); }
   }
 
   function remove(id) {
@@ -128,10 +143,7 @@ export function createWorld(container, scene, opts = {}) {
     let s = c.size * Math.min(1, age / 1.2) * (1 + 0.25 * Math.sin(Math.min(1, age / 1.2) * Math.PI));
     if (c.dying) { const k = 1 - (now - c.dying) / 1.2; if (k <= 0) { dispose(c); return; } s *= k; }
     c.group.scale.setScalar(Math.max(0.001, s));
-    if (c.label) {
-      if (now > c.labelUntil) { three.remove(c.label); c.label.material.map.dispose(); c.label.material.dispose(); c.label = null; }
-      else { c.label.position.copy(c.group.position); c.label.position.y += c.size * 0.36 + 0.3; c.label.material.opacity = Math.min(1, (c.labelUntil - now) / 1.5); }
-    }
+    if (c.label) { c.label.position.copy(c.group.position); c.label.position.y += c.size * 0.34 + 0.28; c.label.material.opacity = c.dying ? 0 : Math.min(1, age); }
 
     const speed = b.speed;
     if (p.distanceTo(c.target) < 1.2 || Math.random() < dt * 0.05) c.target = pickTarget(c);
@@ -188,9 +200,8 @@ export function createWorld(container, scene, opts = {}) {
   if (opts.manual) frame(); else renderer.setAnimationLoop(frame);
 
   return {
-    add, remove, creatures, renderer, camera, three, frame,
+    add, remove, update, refreshLabels, creatures, renderer, camera, three, frame,
     clear() { creatures.forEach((c) => (c.dying = performance.now() / 1000)); },
     setPaused(v) { paused = v; },
-    stepFor(seconds) { const n = Math.round(seconds * 30); for (let i = 0; i < n; i++) { last -= 1 / 30; } },
   };
 }
