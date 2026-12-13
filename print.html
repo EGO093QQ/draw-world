@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>列印著色紙｜力行畫世界</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  @page{size:A4 landscape;margin:0}
+  .bar{position:sticky;top:0;z-index:2;background:var(--deep);color:#fff;padding:12px 16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .bar h2{margin:0;font-size:20px;flex:1 1 200px}
+  .sheets{display:flex;flex-direction:column;align-items:center;gap:24px;padding:24px 8px}
+  .sheet{width:min(297mm,100%);aspect-ratio:297/210;background:#fff;box-shadow:0 6px 24px #0003}
+  .sheet svg{width:100%;height:100%;display:block}
+  @media print{
+    body{background:#fff}
+    .bar{display:none}
+    .sheets{padding:0;gap:0;display:block}
+    .sheet{width:297mm;height:210mm;box-shadow:none;page-break-after:always;break-after:page}
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h2>列印著色紙（A4 橫印、不要縮放）</h2>
+  <select id="pick" aria-label="選擇角色"></select>
+  <button id="print">列印</button>
+  <a class="btn ghost" href="index.html">回首頁</a>
+</div>
+<div class="sheets" id="sheets"></div>
+<script src="js/lib/cv.js"></script>
+<script src="js/lib/aruco.js"></script>
+<script type="module">
+import { PAGE, BOX, ART, MARKER, MARKER_POS, markerId, markerSVG } from './js/core/sheet.js';
+import { SCENES, getScene } from './js/core/registry.js';
+import { characterSVG } from './js/core/art.js';
+
+const q = new URLSearchParams(location.search);
+const scene = getScene(q.get('scene'));
+const pick = document.getElementById('pick');
+pick.innerHTML = `<option value="">${scene.name}：全部角色</option>` +
+  scene.characters.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
+pick.value = q.get('only') || '';
+
+function sheet(ch) {
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAGE.w} ${PAGE.h}">`;
+  s += `<rect width="${PAGE.w}" height="${PAGE.h}" fill="#fff"/>`;
+  for (let k = 0; k < 4; k++) s += markerSVG(markerId(ch.code, k), MARKER_POS[k][0], MARKER_POS[k][1], MARKER);
+  s += `<text x="46" y="31" font-size="12" font-weight="800" font-family="Noto Sans TC,PingFang TC,Microsoft JhengHei,sans-serif">${ch.name}</text>`;
+  s += `<text x="${46 + ch.name.length * 12.5 + 3}" y="31" font-size="6" fill="#555" font-family="sans-serif">${ch.en}</text>`;
+  s += `<text x="160" y="31" font-size="7" font-family="Noto Sans TC,PingFang TC,Microsoft JhengHei,sans-serif">名字：</text>`;
+  s += `<line x1="182" y1="32" x2="252" y2="32" stroke="#000" stroke-width="0.4"/>`;
+  s += `<g transform="translate(${BOX.x} ${BOX.y}) scale(${BOX.w / ART.w})">${characterSVG(ch)}</g>`;
+  s += `<text x="46" y="184" font-size="5" fill="#333" font-family="Noto Sans TC,PingFang TC,Microsoft JhengHei,sans-serif">${ch.tip}</text>`;
+  s += `<text x="46" y="192" font-size="4" fill="#666" font-family="Noto Sans TC,PingFang TC,Microsoft JhengHei,sans-serif">只塗線條裡面・四個角的黑白方塊不要塗到・拍照時整張紙都要入鏡</text>`;
+  s += `<text x="252" y="192" font-size="4" fill="#999" text-anchor="end" font-family="sans-serif">力行畫世界 · ${scene.name} #${ch.code}</text>`;
+  return s + '</svg>';
+}
+
+function render() {
+  const list = pick.value ? scene.characters.filter((c) => c.id === pick.value) : scene.characters;
+  document.getElementById('sheets').innerHTML = list.map((c) => `<div class="sheet" data-id="${c.id}">${sheet(c)}</div>`).join('');
+}
+pick.onchange = () => { const u = new URL(location); u.searchParams.set('only', pick.value); history.replaceState(0, '', u); render(); };
+document.getElementById('print').onclick = () => window.print();
+render();
+</script>
+</body>
+</html>

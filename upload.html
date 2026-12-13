@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>上傳我的畫｜力行畫世界</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body{background:linear-gradient(180deg,#2799c9 0,#0f6593 60%,#0a4a6e 100%);min-height:100vh;color:#fff}
+  .wrap{max-width:560px}
+  h1{font-size:34px;margin:8px 0 4px}
+  .card{background:#fff;color:var(--ink);border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 10px 40px #0004}
+  .card h2{margin:0 0 10px;font-size:21px}
+  .big{width:100%;font-size:20px;min-height:64px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .row>*{flex:1 1 160px}
+  label{font-weight:700;display:block;margin:10px 0 6px}
+  input{width:100%}
+  .preview{background:radial-gradient(circle at 50% 40%,#6fd6f5,#1683b8);border-radius:16px;aspect-ratio:1.6;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .preview canvas{width:92%;height:auto;filter:drop-shadow(0 8px 12px #0005);animation:bob 2.4s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(-6px) rotate(-2deg)}}
+  @media (prefers-reduced-motion:reduce){.preview canvas{animation:none}}
+  .msg{padding:12px 14px;border-radius:12px;background:#fff3e8;color:#8a3a00;font-weight:600;margin-top:12px}
+  .ok{background:#e6fff0;color:#0a6b34}
+  .steps{margin:0;padding-left:1.2em}
+  .spin{width:42px;height:42px;border:5px solid #cfe9f7;border-top-color:var(--coral);border-radius:50%;animation:sp 1s linear infinite;margin:10px auto}
+  @keyframes sp{to{transform:rotate(1turn)}}
+  .room{font-size:15px;opacity:.85}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>把我的畫放進海裡</h1>
+  <div class="room" id="roomLine"></div>
+
+  <div class="card" id="roomCard">
+    <h2>輸入大螢幕上的房號</h2>
+    <div class="row"><input id="roomInput" inputmode="numeric" maxlength="4" placeholder="例如 3817" aria-label="房號"><button id="roomGo">確定</button></div>
+  </div>
+
+  <div class="card" id="shootCard">
+    <h2>1. 拍下你的著色紙</h2>
+    <ol class="steps muted">
+      <li>紙放平，整張紙（含四個角的黑白方塊）都要拍進去</li>
+      <li>光線亮一點，不要有影子或反光</li>
+    </ol>
+    <button class="big" id="shoot" style="margin-top:12px">📷 拍照 / 選擇照片</button>
+    <input type="file" id="file" accept="image/*" capture="environment" class="hidden">
+    <div id="working" class="hidden"><div class="spin"></div><p style="text-align:center">正在把畫拉正、調顏色…</p></div>
+    <div id="err" class="msg hidden"></div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h2 id="found">認出來了！</h2>
+    <div class="preview" id="preview"></div>
+    <label for="name">你的名字（會顯示在大螢幕上）</label>
+    <input id="name" maxlength="12" placeholder="例如：小明">
+    <div class="row" style="margin-top:14px">
+      <button class="big" id="send">送進大海 🌊</button>
+    </div>
+    <button class="ghost" id="again" style="margin-top:10px;width:100%;color:var(--ink)">重拍一張</button>
+    <div id="sendMsg" class="msg hidden"></div>
+  </div>
+  <p class="muted"><a href="index.html">力行畫世界</a>・照片只在你的手機上處理，只會把畫好的角色傳到教室大螢幕。</p>
+</div>
+<script src="js/lib/cv.js"></script>
+<script src="js/lib/aruco.js"></script>
+<script src="js/lib/peerjs.min.js"></script>
+<script type="module">
+import { processPhoto } from './js/core/vision.js';
+import { maskCanvas } from './js/core/art.js';
+import { sendCreature } from './js/core/net.js';
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+let room = q.get('room') || '';
+let result = null;
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let clientId = store.get('dw-client') || crypto.randomUUID(); store.set('dw-client', clientId);
+$('name').value = store.get('dw-name') || '';
+
+function showRoom() {
+  $('roomCard').classList.toggle('hidden', !!room);
+  $('roomLine').textContent = room ? `房號 ${room}　` : '';
+  if (room) { const a = document.createElement('a'); a.href = '#'; a.textContent = '換房號'; a.onclick = (e) => { e.preventDefault(); room = ''; showRoom(); }; $('roomLine').append(a); }
+}
+showRoom();
+$('roomGo').onclick = () => {
+  const v = $('roomInput').value.trim();
+  if (!/^\d{4}$/.test(v)) { $('roomInput').focus(); return; }
+  room = v; const u = new URL(location); u.searchParams.set('room', room); history.replaceState(0, '', u); showRoom();
+};
+
+$('shoot').onclick = () => $('file').click();
+$('file').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  $('err').classList.add('hidden'); $('working').classList.remove('hidden'); $('shoot').disabled = true;
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    result = await processPhoto(f);
+    // 預覽：只留下角色範圍
+    const c = document.createElement('canvas'); c.width = result.canvas.width; c.height = result.canvas.height;
+    const g = c.getContext('2d');
+    g.drawImage(maskCanvas(result.ch, c.width, c.height), 0, 0);
+    g.globalCompositeOperation = 'source-in'; g.drawImage(result.canvas, 0, 0);
+    $('preview').replaceChildren(c);
+    $('found').textContent = `認出來了：${result.ch.name}！`;
+    $('shootCard').classList.add('hidden'); $('resultCard').classList.remove('hidden');
+    $('sendMsg').classList.add('hidden'); $('send').disabled = false;
+  } catch (err) {
+    $('err').textContent = err.message || String(err); $('err').classList.remove('hidden');
+  } finally { $('working').classList.add('hidden'); $('shoot').disabled = false; e.target.value = ''; }
+};
+$('again').onclick = () => { $('resultCard').classList.add('hidden'); $('shootCard').classList.remove('hidden'); };
+
+$('send').onclick = async () => {
+  if (!room) { $('roomCard').classList.remove('hidden'); $('roomInput').focus(); return; }
+  const name = $('name').value.trim(); store.set('dw-name', name);
+  $('send').disabled = true; $('send').textContent = '傳送中…';
+  const m = $('sendMsg'); m.classList.add('hidden');
+  try {
+    const blob = await new Promise((ok) => result.canvas.toBlob(ok, 'image/jpeg', 0.85));
+    await sendCreature(room, { code: result.ch.code, name, clientId: clientId + ':' + result.ch.code + ':' + Date.now(), image: await blob.arrayBuffer() });
+    m.textContent = '成功！快看大螢幕 🎉'; m.className = 'msg ok';
+    $('send').textContent = '已送出';
+  } catch (err) {
+    m.textContent = err.message; m.className = 'msg'; $('send').disabled = false; $('send').textContent = '再試一次';
+  }
+};
+</script>
+</body>
+</html>
