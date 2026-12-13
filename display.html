@@ -16,11 +16,11 @@
   .join .code{font-size:58px;font-weight:900;letter-spacing:.08em;line-height:1;color:var(--sun)}
   .join .url{font-size:14px;opacity:.8;word-break:break-all;max-width:320px}
   .status{font-size:13px;opacity:.75;margin-top:4px}
-  .tools{position:fixed;right:16px;top:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;max-width:70%;transition:opacity .4s}
+  .tools{position:fixed;right:16px;bottom:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;max-width:70%;transition:opacity .4s}
   .tools button{background:rgba(4,30,52,.7);font-size:15px;padding:10px 16px;min-height:44px}
   body.idle .tools{opacity:0}
-  .count{position:fixed;right:20px;bottom:16px;font-size:15px;opacity:.75}
-  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#fff;color:var(--ink);font-weight:700;padding:12px 22px;border-radius:999px;box-shadow:0 8px 30px #0005;transition:opacity .3s}
+  .count{position:fixed;left:20px;bottom:16px;font-size:15px;opacity:.75}
+  .toast{position:fixed;left:50%;top:28px;transform:translateX(-50%);background:#fff;color:var(--ink);font-weight:700;padding:12px 22px;border-radius:999px;box-shadow:0 8px 30px #0005;transition:opacity .3s}
   .toast:empty{opacity:0}
   .panel{position:fixed;inset:5%;background:#fff;color:var(--ink);border-radius:20px;padding:20px;overflow:auto;z-index:5;box-shadow:0 20px 80px #000a}
   .panel header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
@@ -64,6 +64,7 @@
   <p>海洋會清空，並開一個新的房號。結束前可以先到「作品牆」下載學生的作品。</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="bEndYes">清空並開新的一堂課</button><button id="bEndNo" class="ghost">取消</button></div>
 </div>
+<script>addEventListener('error',(e)=>{const s=document.getElementById('status');if(s)s.textContent='錯誤：'+(e.message||e);});addEventListener('unhandledrejection',(e)=>{const s=document.getElementById('status');if(s)s.textContent='錯誤：'+(e.reason&&e.reason.message||e.reason);});</script>
 <script src="js/lib/cv.js"></script>
 <script src="js/lib/aruco.js"></script>
 <script src="js/lib/peerjs.min.js"></script>
@@ -81,7 +82,13 @@ const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const scene = getScene(q.get('scene'));
 document.title = `${scene.title}｜力行畫世界`;
-const world = createWorld($('stage'), scene, { max: +(q.get('max') || 60) });
+let world;
+try { world = createWorld($('stage'), scene, { max: +(q.get('max') || 60) }); }
+catch (e) {
+  console.error(e);
+  $('stage').innerHTML = '<p style="padding:200px 24px;text-align:center;font-size:22px">這台電腦的瀏覽器無法顯示 3D（WebGL）。請改用 Chrome 或 Edge，並確認「使用硬體加速」已開啟。</p>';
+  world = { add: async () => {}, creatures: [], clear() {} };
+}
 window.world = world;
 
 let room = q.get('room') || newRoomCode();
@@ -129,9 +136,10 @@ function startHost() {
 }
 
 // 恢復這堂課先前的作品（重新整理不會不見）
-for (const r of await roomCreatures(room)) await world.add(r);
-updateCount();
 startHost();
+const saved = await Promise.race([roomCreatures(room), new Promise((ok) => setTimeout(() => ok([]), 3000))]);
+for (const r of saved) { try { await world.add(r); } catch (e) { console.warn(e); } }
+updateCount();
 
 // ---- 工具列 ----
 $('bDemo').onclick = () => {
