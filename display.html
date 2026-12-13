@@ -48,6 +48,8 @@
   <button id="bDemo">加入示範角色</button>
   <button id="bUpload">從電腦上傳照片</button>
   <button id="bGallery">作品牆／下載</button>
+  <button id="bRoom">固定房號</button>
+  <button id="bScan">掃描站</button>
   <button id="bHide">隱藏房號</button>
   <button id="bFull">全螢幕</button>
   <button id="bEnd">結束這堂課</button>
@@ -59,9 +61,16 @@
   <header><h2>這堂課的作品</h2><button id="bClose" class="ghost">關閉</button></header>
   <div class="grid" id="grid"></div>
 </div>
+<div class="panel hidden" id="roomPanel" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92%)">
+  <h2>固定房號</h2>
+  <p>設定後，這台電腦每次打開大螢幕都會用同一個房號，QR code 可以印出來貼在教室一直用。請用 4 位數字，例如班級 501 用 5010。</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><input id="roomIn" inputmode="numeric" maxlength="4" placeholder="4 位數字" aria-label="固定房號" style="flex:1 1 140px">
+  <button id="bRoomSave">設定</button><button id="bRoomOff" class="ghost">取消固定</button><button id="bRoomClose" class="ghost">關閉</button></div>
+  <p class="muted" id="roomNow"></p>
+</div>
 <div class="panel hidden" id="endPanel" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92%)">
   <h2>結束這堂課？</h2>
-  <p>海洋會清空，並開一個新的房號。結束前可以先到「作品牆」下載學生的作品。</p>
+  <p>海洋會清空（有固定房號就沿用，沒有就換一個新房號）。結束前可以先到「作品牆」下載學生的作品。</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="bEndYes">清空並開新的一堂課</button><button id="bEndNo" class="ghost">取消</button></div>
 </div>
 <script>addEventListener('error',(e)=>{const s=document.getElementById('status');if(s)s.textContent='錯誤：'+(e.message||e);});addEventListener('unhandledrejection',(e)=>{const s=document.getElementById('status');if(s)s.textContent='錯誤：'+(e.reason&&e.reason.message||e.reason);});</script>
@@ -91,7 +100,10 @@ catch (e) {
 }
 window.world = world;
 
-let room = q.get('room') || newRoomCode();
+const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+let fixedRoom = ls.get('dw-fixed-room');
+let room = q.get('room') || fixedRoom || newRoomCode();
+let takenTries = 0;
 let host = null;
 const toast = (t) => { $('toast').textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => ($('toast').textContent = ''), 4000); };
 const updateCount = () => { $('count').textContent = `海裡有 ${world.creatures.filter((c) => !c.dying).length} 隻`; };
@@ -131,12 +143,21 @@ function startHost() {
   }, (s, detail) => {
     const m = { open: '✓ 已連線，可以開始上傳', reconnecting: '重新連線中…', error: '連線問題：' + (detail || ''), taken: '房號被占用，換一個' };
     $('status').textContent = m[s] || s;
-    if (s === 'taken') { room = newRoomCode(); startHost(); }
+    if (s === 'open') takenTries = 0;
+    if (s === 'taken') {
+      // 剛重新整理時，舊連線可能還沒釋放：同一個房號再試幾次
+      if (takenTries++ < 8) { $('status').textContent = `房號 ${room} 還在釋放中，稍等一下…`; setTimeout(startHost, 4000); }
+      else if (room === fixedRoom) $('status').textContent = `房號 ${room} 正在另一個螢幕使用中。請關掉另一個畫面後重新整理。`;
+      else { takenTries = 0; room = newRoomCode(); startHost(); }
+    }
   });
 }
 
 // 恢復這堂課先前的作品（重新整理不會不見）
 startHost();
+// 離開或重新整理頁面時釋放房號，下次打開才能馬上用同一個房號
+addEventListener('pagehide', () => { host && host.close(); host = null; });
+addEventListener('pageshow', (e) => { if (e.persisted) { takenTries = 0; startHost(); } });
 const saved = await Promise.race([roomCreatures(room), new Promise((ok) => setTimeout(() => ok([]), 3000))]);
 for (const r of saved) { try { await world.add(r); } catch (e) { console.warn(e); } }
 updateCount();
@@ -174,10 +195,23 @@ $('bGallery').onclick = async () => {
   $('panel').classList.remove('hidden');
 };
 $('bClose').onclick = () => $('panel').classList.add('hidden');
+$('bRoom').onclick = () => { $('roomIn').value = fixedRoom || room; $('roomNow').textContent = fixedRoom ? `目前固定房號：${fixedRoom}` : '目前沒有固定房號（每堂課隨機）。'; $('roomPanel').classList.remove('hidden'); };
+$('bRoomClose').onclick = () => $('roomPanel').classList.add('hidden');
+$('bRoomSave').onclick = async () => {
+  const v = $('roomIn').value.trim();
+  if (!/^\d{4}$/.test(v)) { $('roomIn').focus(); return; }
+  fixedRoom = v; ls.set('dw-fixed-room', v);
+  if (v !== room) { room = v; takenTries = 0; startHost(); for (const r of await roomCreatures(room)) await world.add(r); }
+  $('roomPanel').classList.add('hidden'); toast('已固定房號 ' + v);
+};
+$('bRoomOff').onclick = () => { fixedRoom = null; ls.set('dw-fixed-room', null); $('roomPanel').classList.add('hidden'); toast('已取消固定房號，下次結束課程會換新房號'); };
+$('bScan').onclick = () => { const u = new URL('scan.html', location.href); u.search = ''; u.searchParams.set('room', room); if (q.get('peer')) u.searchParams.set('peer', q.get('peer')); window.open(u.href, '_blank'); };
 $('bEnd').onclick = () => $('endPanel').classList.remove('hidden');
 $('bEndNo').onclick = () => $('endPanel').classList.add('hidden');
 $('bEndYes').onclick = async () => {
-  await clearRoom(room); world.clear(); room = newRoomCode(); startHost(); updateCount();
+  await clearRoom(room); world.clear();
+  if (!fixedRoom) { room = newRoomCode(); takenTries = 0; startHost(); }
+  updateCount();
   $('endPanel').classList.add('hidden'); toast('新的一堂課開始了！房號 ' + room);
 };
 // 滑鼠不動 3 秒就把按鈕藏起來，投影畫面比較乾淨

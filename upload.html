@@ -45,6 +45,8 @@
       <li>光線亮一點，不要有影子或反光</li>
     </ol>
     <button class="big" id="shoot" style="margin-top:12px">📷 拍照 / 選擇照片</button>
+    <label style="display:flex;gap:10px;align-items:center;font-weight:600;margin-top:14px"><input type="checkbox" id="quick" style="width:24px;height:24px;min-height:0;flex:none"> 連拍模式（老師用：拍完直接送出，不用預覽）</label>
+    <ul id="log" class="muted" style="margin:8px 0 0;padding-left:1.2em"></ul>
     <input type="file" id="file" accept="image/*" capture="environment" class="hidden">
     <div id="working" class="hidden"><div class="spin"></div><p style="text-align:center">正在把畫拉正、調顏色…</p></div>
     <div id="err" class="msg hidden"></div>
@@ -98,6 +100,7 @@ $('file').onchange = async (e) => {
   await new Promise((r) => setTimeout(r, 30));
   try {
     result = await processPhoto(f);
+    if ($('quick').checked) { await quickSend(); return; }
     // 預覽：只留下角色範圍
     const c = document.createElement('canvas'); c.width = result.canvas.width; c.height = result.canvas.height;
     const g = c.getContext('2d');
@@ -111,6 +114,17 @@ $('file').onchange = async (e) => {
     $('err').textContent = err.message || String(err); $('err').classList.remove('hidden');
   } finally { $('working').classList.add('hidden'); $('shoot').disabled = false; e.target.value = ''; }
 };
+async function quickSend() {
+  const li = document.createElement('li'); li.textContent = `${result.ch.name}：傳送中…`; $('log').prepend(li);
+  if (!room) { li.textContent = '請先輸入房號'; $('roomCard').classList.remove('hidden'); return; }
+  try {
+    const blob = await new Promise((ok) => result.canvas.toBlob(ok, 'image/jpeg', 0.85));
+    await sendCreature(room, { code: result.ch.code, name: '', clientId: clientId + ':' + Date.now(), image: await blob.arrayBuffer() });
+    li.textContent = `✓ ${result.ch.name} 已送出`; $('shoot').textContent = '📷 拍下一張';
+  } catch (err) { li.textContent = `✗ ${result.ch.name}：${err.message}`; }
+}
+$('quick').checked = store.get('dw-quick') === '1';
+$('quick').onchange = () => store.set('dw-quick', $('quick').checked ? '1' : '0');
 $('again').onclick = () => { $('resultCard').classList.add('hidden'); $('shootCard').classList.remove('hidden'); };
 
 $('send').onclick = async () => {

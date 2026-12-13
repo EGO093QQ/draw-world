@@ -6,7 +6,8 @@
 - `index.html` 首頁
 - `print.html?scene=ocean` 列印著色紙（A4 橫印、不要縮放）
 - `display.html?scene=ocean` 大螢幕（課堂模式：房號＋QR code）
-- `upload.html?room=1234` 學生拍照上傳
+- `upload.html?room=1234` 學生拍照上傳（可開「連拍模式」給老師用）
+- `scan.html?room=1234` 掃描站：平板／實物投影機對著桌面，紙放進畫面自動拍照送出
 
 ## 運作方式
 1. 著色紙四角各有一個 ArUco 定位方塊，ID = 角色代碼 × 4 + 角落。

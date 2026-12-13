@@ -189,3 +189,19 @@ export async function processPhoto(file) {
   c.getContext('2d').putImageData(img, 0, 0);
   return { ch, canvas: c, found };
 }
+
+// 即時掃描用：只在一個解析度快速找方塊，回傳最多記號的角色與各記號中心（照片像素）
+export function quickLocate(canvas, side = 800) {
+  const ms = detectAt(canvas, side);
+  const groups = new Map();
+  for (const m of ms) {
+    const { code, corner } = decodeMarker(m.id);
+    if (!getCharacter(code)) continue;
+    if (!groups.has(code)) groups.set(code, []);
+    const cx = m.corners.reduce((s, p) => s + p[0], 0) / 4, cy = m.corners.reduce((s, p) => s + p[1], 0) / 4;
+    groups.get(code).push({ corner, cx, cy, corners: m.corners });
+  }
+  let best = null;
+  for (const [code, list] of groups) if (!best || list.length > best.list.length) best = { code, list };
+  return best ? { code: best.code, n: best.list.length, markers: best.list } : { code: 0, n: 0, markers: [] };
+}
