@@ -157,7 +157,7 @@ let room = q.get('room') || fixedRoom || newRoomCode();
 let takenTries = 0;
 let host = null;
 const toast = (t) => { $('toast').textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => ($('toast').textContent = ''), 4000); };
-const updateCount = () => { const n = world.creatures.filter((c) => !c.dying).length; $('count').textContent = scene.countText ? scene.countText(n) : `共 ${n} 個作品`; };
+const updateCount = () => { const n = world.creatures.filter((c) => !c.dying).length; $('count').textContent = '力行畫世界・' + (scene.countText ? scene.countText(n) : `共 ${n} 個作品`); };
 
 function joinUrl() {
   const u = new URL('upload.html', location.href);
