@@ -94,7 +94,7 @@ showRoom();
 $('roomGo').onclick = () => {
   const v = $('roomInput').value.trim();
   if (!/^\d{4}$/.test(v)) { $('roomInput').focus(); return; }
-  room = v; const u = new URL(location); u.searchParams.set('room', room); history.replaceState(0, '', u); showRoom();
+  room = v; const u = new URL(location); u.searchParams.set('room', room); u.searchParams.delete('k'); history.replaceState(0, '', u); showRoom();
 };
 
 $('shoot').onclick = () => $('file').click();

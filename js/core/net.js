@@ -1,5 +1,8 @@
 // 課堂模式的連線：大螢幕開一個「房間」（4 位數代碼），學生手機直接把圖傳過去。
 // 使用 PeerJS（WebRTC 點對點），不需要自己的伺服器，也不會把照片存在別人的雲端。
+import { cloudEnabled, cloudHost, cloudSend } from './cloud.js';
+export { cloudEnabled };
+
 const PREFIX = 'lixing-drawworld-v1-';
 
 function peerOptions() {
@@ -12,8 +15,15 @@ function peerOptions() {
 
 export function newRoomCode() { return String(Math.floor(1000 + Math.random() * 9000)); }
 
-// 大螢幕端
+// 大螢幕端：有雲端設定就同時開雲端與直連兩條路
 export function hostRoom(code, onCreature, onStatus) {
+  const peerH = hostPeer(code, onCreature, cloudEnabled() ? (s, d) => { if (s === 'taken') onStatus(s, d); } : onStatus);
+  let cloud = null, closed = false;
+  const ready = cloudEnabled() ? cloudHost(code, onCreature, (s, d) => onStatus(s === 'open' ? 'cloud' : s, d)).then((h) => { cloud = h; if (closed) h && h.close(); return h; }).catch((e) => { onStatus('error', '雲端：' + (e.code || e.message)); return null; }) : Promise.resolve(null);
+  return { ready, get key() { return cloud && cloud.key; }, close() { closed = true; peerH.close(); cloud && cloud.close(); } };
+}
+
+function hostPeer(code, onCreature, onStatus) {
   let peer, closed = false, retry = 0;
   const start = () => {
     peer = new window.Peer(PREFIX + code, peerOptions());
@@ -49,8 +59,13 @@ export function hostRoom(code, onCreature, onStatus) {
   return { close() { closed = true; peer && peer.destroy(); } };
 }
 
-// 學生手機端：送一隻角色
+// 學生手機端：送一隻角色（有雲端就走雲端）
 export function sendCreature(code, payload, timeoutMs = 20000) {
+  if (cloudEnabled()) return cloudSend(code, payload, new URLSearchParams(location.search).get('k'));
+  return sendPeer(code, payload, timeoutMs);
+}
+
+function sendPeer(code, payload, timeoutMs) {
   return new Promise((resolve, reject) => {
     const peer = new window.Peer(peerOptions());
     const done = (err, v) => { clearTimeout(timer); setTimeout(() => peer.destroy(), 500); err ? reject(err) : resolve(v); };

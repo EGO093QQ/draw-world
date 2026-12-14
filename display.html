@@ -32,6 +32,11 @@
   .dupseat{background:#ffe2d6;color:#8a3a00;font-weight:800;border-radius:6px;padding:0 6px}
   .grid img{width:100%;display:block;border-radius:8px;background:#fff}
   .grid figcaption{font-size:14px;display:flex;justify-content:space-between;gap:6px;padding-top:6px}
+  .cam{position:fixed;left:16px;bottom:48px;width:min(340px,42vw);background:rgba(4,30,52,.85);border-radius:16px;padding:10px;z-index:4;display:flex;flex-direction:column;gap:8px}
+  .camv{position:relative;aspect-ratio:4/3;background:#000;border-radius:10px;overflow:hidden}
+  .camv video,.camv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  .camState{font-weight:700;font-size:15px;padding:6px 10px;border-radius:10px;background:#fff;color:var(--ink)}
+  .camState.ok{background:#2fd37a;color:#04331a}.camState.busy{background:var(--sun)}.camState.err{background:#ff8a65}
   body.small .join .qr{width:96px;height:96px}
   body.small .join .code{font-size:40px}
 </style>
@@ -54,6 +59,7 @@
   <button id="bLabel">名牌：關閉</button>
   <button id="bClass">班級名單</button>
   <button id="bRoom">固定房號</button>
+  <button id="bCam">鏡頭掃描</button>
   <button id="bScan">掃描站</button>
   <button id="bHide">隱藏房號</button>
   <button id="bFull">全螢幕</button>
@@ -65,6 +71,11 @@
 <div class="panel hidden" id="panel">
   <header><h2>這堂課的作品</h2><button id="bClose" class="ghost">關閉</button></header>
   <div class="grid" id="grid"></div>
+</div>
+<div class="cam hidden" id="camBox">
+  <div class="camv"><video id="camVideo" playsinline muted></video><canvas id="camOv"></canvas></div>
+  <div class="camState" id="camState">把著色紙放到鏡頭下</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="camSel" aria-label="選擇鏡頭" style="flex:1 1 140px;font-size:14px;min-height:40px;padding:6px"></select><button id="bCamClose" class="ghost" style="color:#fff;min-height:40px;padding:6px 14px;font-size:14px">關閉</button></div>
 </div>
 <div class="panel hidden" id="classPanel" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94%);max-height:92%">
   <h2>班級與名單</h2>
@@ -117,6 +128,7 @@ import { processPhoto } from './js/core/vision.js';
 import { hostRoom, newRoomCode } from './js/core/net.js';
 import { saveCreature, roomCreatures, clearRoom, deleteCreature } from './js/core/store.js';
 import { TEX } from './js/core/sheet.js';
+import { createScanner, listCameras } from './js/core/scanner.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -159,9 +171,11 @@ let host = null;
 const toast = (t) => { $('toast').textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => ($('toast').textContent = ''), 4000); };
 const updateCount = () => { const n = world.creatures.filter((c) => !c.dying).length; $('count').textContent = '力行畫世界・' + (scene.countText ? scene.countText(n) : `共 ${n} 個作品`); };
 
-function joinUrl() {
-  const u = new URL('upload.html', location.href);
+let roomKey = null;
+function joinUrl(page = 'upload.html') {
+  const u = new URL(page, location.href);
   u.search = ''; u.searchParams.set('room', room);
+  if (roomKey) u.searchParams.set('k', roomKey);
   if (q.get('peer')) u.searchParams.set('peer', q.get('peer'));
   return u.href;
 }
@@ -216,8 +230,9 @@ $('bDupBoth').onclick = dupDone(() => {});
 
 function startHost() {
   host && host.close();
+  roomKey = null;
   showRoom();
-  host = hostRoom(room, async (rec) => {
+  const h = host = hostRoom(room, async (rec) => {
     const ch = getCharacter(rec.code);
     if (!ch) throw new Error('認不出這張著色紙');
     if (ch.scene !== scene.id) throw new Error(`這張是「${getScene(ch.scene).name}」的著色紙，大螢幕現在是「${scene.name}」場景`);
@@ -225,7 +240,7 @@ function startHost() {
     const who = labelMode === 'off' ? '' : [rec.seat ? rec.seat + '號' : '', personName(rec)].filter(Boolean).join(' ');
     toast(`${who ? who + ' 的' : '新的'}${ch.name}來了！`);
   }, (s, detail) => {
-    const m = { open: '✓ 已連線，可以開始上傳', reconnecting: '重新連線中…', error: '連線問題：' + (detail || ''), taken: '房號被占用，換一個' };
+    const m = { open: '✓ 已連線，可以開始上傳', cloud: '✓ 已連線（雲端），可以開始上傳', reconnecting: '重新連線中…', error: '連線問題：' + (detail || ''), taken: '房號被占用，換一個' };
     $('status').textContent = m[s] || s;
     if (s === 'open') takenTries = 0;
     if (s === 'taken') {
@@ -235,6 +250,7 @@ function startHost() {
       else { takenTries = 0; room = newRoomCode(); startHost(); }
     }
   });
+  h.ready.then(() => { if (host === h && h.key) { roomKey = h.key; showRoom(); } });
 }
 
 // 恢復這堂課先前的作品（重新整理不會不見）
@@ -336,7 +352,30 @@ $('bRoomSave').onclick = async () => {
   $('roomPanel').classList.add('hidden'); toast('已固定房號 ' + v);
 };
 $('bRoomOff').onclick = () => { fixedRoom = null; ls.set('dw-fixed-room', null); $('roomPanel').classList.add('hidden'); toast('已取消固定房號，下次結束課程會換新房號'); };
-$('bScan').onclick = () => { const u = new URL('scan.html', location.href); u.search = ''; u.searchParams.set('room', room); if (q.get('peer')) u.searchParams.set('peer', q.get('peer')); window.open(u.href, '_blank'); };
+// ---- 用這台電腦的鏡頭（實物投影機、webcam）直接掃描，不經過網路 ----
+const scanner = createScanner({
+  video: $('camVideo'), overlay: $('camOv'),
+  onState: (t, cls) => { $('camState').textContent = t; $('camState').className = 'camState ' + (cls || ''); },
+  async onResult(r) {
+    if (r.ch.scene !== scene.id) throw new Error(`這張是「${getScene(r.ch.scene).name}」的著色紙`);
+    await addCreature({ code: r.ch.code, name: '', seat: r.seat, image: r.canvas, nameImg: r.nameCanvas });
+    return `✓ ${r.seat ? r.seat + '號的' : ''}${r.ch.name}來了！${r.seat ? '' : '（沒讀到座號）'}請把紙拿開`;
+  },
+});
+async function fillCams() {
+  const cams = await listCameras();
+  const cur = $('camSel').value || lsGet('dw-cam') || '';
+  $('camSel').replaceChildren(...cams.map((c, i) => { const o = document.createElement('option'); o.value = c.deviceId; o.textContent = c.label || `鏡頭 ${i + 1}`; return o; }));
+  if (cur && cams.some((c) => c.deviceId === cur)) $('camSel').value = cur;
+}
+$('bCam').onclick = async () => {
+  $('camBox').classList.remove('hidden');
+  try { await scanner.start(lsGet('dw-cam') || undefined); await fillCams(); }
+  catch (e) { try { await scanner.start(); await fillCams(); } catch (e2) { $('camState').textContent = '打不開鏡頭：' + (e2.message || e2.name); $('camState').className = 'camState err'; } }
+};
+$('camSel').onchange = async () => { ls.set('dw-cam', $('camSel').value); scanner.stop(); try { await scanner.start($('camSel').value); } catch (e) { $('camState').textContent = '打不開這個鏡頭'; } };
+$('bCamClose').onclick = () => { scanner.stop(); $('camBox').classList.add('hidden'); };
+$('bScan').onclick = () => window.open(joinUrl('scan.html'), '_blank');
 $('bEnd').onclick = () => $('endPanel').classList.remove('hidden');
 $('bEndNo').onclick = () => $('endPanel').classList.add('hidden');
 $('bEndYes').onclick = async () => {

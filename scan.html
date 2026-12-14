@@ -52,109 +52,41 @@
 <script src="js/lib/aruco.js"></script>
 <script src="js/lib/peerjs.min.js"></script>
 <script type="module">
-import { quickLocate, processPhoto } from './js/core/vision.js';
+import { createScanner } from './js/core/scanner.js';
 import { sendCreature } from './js/core/net.js';
 import { buildPayload } from './js/core/payload.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 $('roomIn').value = q.get('room') || '';
-const video = $('video'), ov = $('ov'), og = ov.getContext('2d');
-const small = document.createElement('canvas');
-let room = '', sent = 0, audio = null;
-let mode = 'wait';        // wait：等紙；steady：穩定中；busy：處理中；done：等紙拿開
-let steadySince = 0, last = null, goneSince = 0;
+let room = '', sent = 0;
 const clientId = crypto.randomUUID();
-
 function setState(text, cls = '') { $('state').textContent = text; $('state').className = 'state ' + cls; }
-function beep(ok = true) {
-  if (!audio) return;
-  const o = audio.createOscillator(), g = audio.createGain();
-  o.frequency.value = ok ? 1320 : 300; o.type = 'sine';
-  g.gain.setValueAtTime(0.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + (ok ? 0.5 : 0.3));
-  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.5);
-}
+
+const scanner = createScanner({
+  video: $('video'), overlay: $('ov'), onState: setState,
+  async onResult(r) {
+    $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 60);
+    const payload = await buildPayload(r, { seat: r.seat, clientId });
+    await sendCreature(room, payload);
+    sent++; $('count').textContent = `已送出 ${sent} 張`;
+    const img = document.createElement('img'); img.src = URL.createObjectURL(new Blob([payload.image], { type: 'image/jpeg' })); img.alt = r.ch.name;
+    $('thumbs').prepend(img); while ($('thumbs').children.length > 6) $('thumbs').lastChild.remove();
+    return `✓ ${r.seat ? r.seat + ' 號的' : ''}${r.ch.name}送出了！${r.seat ? '' : '（沒讀到座號）'}請把紙拿開`;
+  },
+});
 
 $('go').onclick = async () => {
   const v = $('roomIn').value.trim();
   if (!/^\d{4}$/.test(v)) { $('roomIn').focus(); return; }
+  if (v !== q.get('room')) { const u = new URL(location); u.searchParams.set('room', v); u.searchParams.delete('k'); history.replaceState(0, '', u); }
   room = v; $('roomLbl').textContent = '房號 ' + room;
-  try { audio = new AudioContext(); } catch {}
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-    video.srcObject = stream; await video.play();
-    $('start').classList.add('hidden');
-    loop();
-  } catch (e) {
+  try { await scanner.start(); $('start').classList.add('hidden'); }
+  catch (e) {
     $('startErr').textContent = '打不開相機：' + (e.message || e.name) + '。請允許這個網站使用相機。';
     $('startErr').classList.remove('hidden');
   }
 };
-
-function drawOverlay(res) {
-  const W = ov.clientWidth, H = ov.clientHeight;
-  if (ov.width !== W) ov.width = W; if (ov.height !== H) ov.height = H;
-  og.clearRect(0, 0, W, H);
-  if (!res.n) return;
-  const vw = video.videoWidth, vh = video.videoHeight, s = Math.min(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
-  og.lineWidth = 6; og.strokeStyle = mode === 'done' ? '#2fd37a' : res.n === 4 ? '#ffd23f' : '#ff8a65';
-  for (const m of res.markers) {
-    og.beginPath();
-    m.corners.forEach((p, i) => og[i ? 'lineTo' : 'moveTo'](ox + p[0] * s, oy + p[1] * s));
-    og.closePath(); og.stroke();
-  }
-}
-
-async function capture(code) {
-  mode = 'busy'; setState('拍照中，請不要移動…', 'busy');
-  const c = document.createElement('canvas');
-  c.width = video.videoWidth; c.height = video.videoHeight;
-  c.getContext('2d').drawImage(video, 0, 0);
-  $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 60);
-  try {
-    const r = await processPhoto(c);
-    const payload = await buildPayload(r, { seat: r.seat, clientId });
-    await sendCreature(room, payload);
-    const blob = new Blob([payload.image], { type: 'image/jpeg' });
-    sent++; $('count').textContent = `已送出 ${sent} 張`;
-    const img = document.createElement('img'); img.src = URL.createObjectURL(blob); img.alt = r.ch.name;
-    $('thumbs').prepend(img); while ($('thumbs').children.length > 6) $('thumbs').lastChild.remove();
-    beep(true); setState(`✓ ${r.seat ? r.seat + ' 號的' : ''}${r.ch.name}送出了！${r.seat ? '' : '（沒讀到座號）'}請把紙拿開`, 'ok');
-  } catch (e) {
-    beep(false); setState(e.message || String(e), 'err');
-  }
-  mode = 'done'; goneSince = 0;
-}
-
-let busyDetect = false;
-function loop() {
-  setTimeout(loop, 180);
-  if (busyDetect || mode === 'busy' || !video.videoWidth) return;
-  busyDetect = true;
-  const s = 800 / Math.max(video.videoWidth, video.videoHeight);
-  small.width = Math.round(video.videoWidth * s); small.height = Math.round(video.videoHeight * s);
-  small.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, small.width, small.height);
-  const res = quickLocate(small, 800);
-  res.markers.forEach((m) => { m.corners = m.corners.map((p) => [p[0] / s, p[1] / s]); m.cx /= s; m.cy /= s; });
-  drawOverlay(res);
-  const now = performance.now();
-  if (mode === 'done') {
-    // 等這張紙被拿開，才會掃下一張（避免同一張重複送）
-    if (res.n < 2) { if (!goneSince) goneSince = now; if (now - goneSince > 700) { mode = 'wait'; setState('把下一張著色紙放到鏡頭下'); } }
-    else goneSince = 0;
-  } else if (res.n >= 4 || (res.n === 3 && mode === 'steady' && now - steadySince > 1500)) {
-    const moved = last && last.code === res.code ? Math.max(...res.markers.map((m) => {
-      const o = last.markers.find((x) => x.corner === m.corner); return o ? Math.hypot(o.cx - m.cx, o.cy - m.cy) : 999;
-    })) : 999;
-    if (mode !== 'steady' || moved > video.videoWidth * 0.012) { mode = 'steady'; steadySince = now; setState('看到了，請保持不動…', 'busy'); }
-    else if (now - steadySince > 700) capture(res.code);
-  } else if (res.n > 0) {
-    if (mode !== 'steady') steadySince = now;
-    mode = 'steady'; setState('四個角都要在畫面裡喔', 'err');
-  } else if (mode !== 'wait') { mode = 'wait'; setState('把著色紙放到鏡頭下'); }
-  last = res;
-  busyDetect = false;
-}
 </script>
 </body>
 </html>
