@@ -3,8 +3,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // 房號 → 房間鑰匙（只能用房號查單筆，不能列出全部）
     match /codes/{code} {
-      allow get, create, update: if request.auth != null
-        && (request.resource == null || request.resource.data.key is string);
+      allow get: if request.auth != null;
+      allow create, update: if request.auth != null && request.resource.data.key is string;
     }
     // 房間裡等待大螢幕收下的作品（大螢幕收到就刪除）
     match /rooms/{key}/items/{item} {
