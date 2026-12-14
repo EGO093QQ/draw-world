@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>雲端連線測試</title></head>
+<body style="font:20px sans-serif;padding:20px"><h1>雲端連線測試</h1><pre id="log"></pre>
+<script type="module">
+import { cloudHost, cloudSend } from '../js/core/cloud.js';
+const log = (t) => (document.getElementById('log').textContent += t + '\n');
+try {
+  const room = String(1000 + Math.floor(Math.random() * 9000));
+  log('1. 開房間 ' + room + ' …');
+  const got = new Promise((ok) => {
+    window._h = cloudHost(room, async (rec) => { log('3. 大螢幕收到：角色代碼 ' + rec.code + '，圖片 ' + rec.image.size + ' bytes'); ok(); }, (s, d) => log('   狀態：' + s + (d ? ' ' + d : '')));
+  });
+  const h = await window._h;
+  log('   房間鑰匙已建立');
+  log('2. 用房號送一張測試圖 …');
+  const img = new Uint8Array(150000); crypto.getRandomValues(img.subarray(0, 60000));
+  await cloudSend(room, { code: 1, name: '測試', seat: 1, clientId: 'test', image: img.buffer, nameImg: null });
+  await got;
+  log('4. 手機端確認大螢幕已收下');
+  log('✅ 雲端轉送測試成功');
+  h.close();
+} catch (e) { log('❌ 失敗：' + (e.code || '') + ' ' + (e.message || e)); }
+</script></body></html>
