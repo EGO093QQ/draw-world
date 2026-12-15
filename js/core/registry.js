@@ -2,8 +2,9 @@
 // 並在 js/scenes/<id>/ 放 characters.js 與 scene.js。
 import ocean from '../scenes/ocean/index.js';
 import maokong from '../scenes/maokong/index.js';
+import teahill from '../scenes/teahill/index.js';
 
-export const SCENES = [ocean, maokong];
+export const SCENES = [ocean, maokong, teahill];
 
 export function getScene(id) {
   return SCENES.find((s) => s.id === id) || SCENES[0];

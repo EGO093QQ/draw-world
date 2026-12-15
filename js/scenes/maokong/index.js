@@ -3,9 +3,9 @@ import { createEnvironment } from './scene.js';
 
 export default {
   id: 'maokong',
-  name: '貓空',
-  title: '我們的貓空',
-  countText: (n) => `貓空有 ${n} 位朋友`,
+  name: '貓空纜車',
+  title: '貓空纜車',
+  countText: (n) => `纜車附近有 ${n} 位朋友`,
   characters,
   createEnvironment,
   camera: { pos: [0, -0.6, 12.5], look: [0, 1.0, -2] },

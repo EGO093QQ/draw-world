@@ -181,10 +181,18 @@ export function createWorld(container, scene, opts = {}) {
         tmp.setLength(speed);
         c.vel.lerp(tmp, Math.min(1, dt * 1.5));
       }
-      p.addScaledVector(c.vel, dt);
+      let lift = 0;
+      if (b.hop) {
+        // 青蛙：一跳一停。跳在空中時才前進
+        c.hopT = (c.hopT || 0) + dt;
+        const u = c.hopT % 1.4;
+        const air = u < 0.5 && c.pause <= 0;
+        if (air) lift = Math.sin((u / 0.5) * Math.PI) * 0.7;
+        p.addScaledVector(c.vel, air ? dt * 2.8 : 0);
+      } else p.addScaledVector(c.vel, dt);
       p.x = clamp(p.x, W.x[0] - 1, W.x[1] + 1); p.z = clamp(p.z, W.z[0], W.z[1]);
-      const moving = c.vel.length() / speed;
-      p.y = W.y - c.minY * s + Math.abs(Math.sin(now * 4.5 + c.wobble)) * 0.04 * moving;
+      const moving = b.hop ? 0 : c.vel.length() / speed;
+      p.y = W.y - c.minY * s + Math.abs(Math.sin(now * 4.5 + c.wobble)) * 0.04 * moving + lift;
       if (c.vel.length() > 0.08) {
         const want = Math.atan2(-c.vel.z * 0.5, c.vel.x);
         let d = want - c.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));

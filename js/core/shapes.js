@@ -51,3 +51,28 @@ export function polyline(pts) {
 // 角色畫布座標 → 模型座標（寬 = 1，原點在中心，y 向上），給動作程式用
 export const mx = (sx) => ((sx - 500) / 1000).toFixed(4);
 export const my = (sy) => ((312.5 - sy) / 1000).toFixed(4);
+
+// 一隻腳（上方平、下方圓頭）
+export function leg(x0, x1, top, bottom) {
+  const r = (x1 - x0) / 2;
+  return `M${x0} ${top}L${x1} ${top}L${x1} ${bottom - r}A${r} ${r} 0 0 1 ${x0} ${bottom - r}Z`;
+}
+
+// 四隻腳輪流擺動的動作程式。legs: [{x0,x1,px,py,ph}]（角色畫布座標）
+export function legMotion(legs, speed = 4, amp = 0.35) {
+  return legs.map((l) => `
+    {
+      float w = smoothstep(${my(l.py - 10)}, ${my(l.py + 25)}, p.y) * smoothstep(${mx(l.x0 - 12)}, ${mx(l.x0 + 6)}, p.x) * smoothstep(${mx(l.x1 + 12)}, ${mx(l.x1 - 6)}, p.x);
+      p = mix(p, rotZ(p, vec2(${mx(l.px)}, ${my(l.py)}), sin(t * ${speed.toFixed(1)} + ${l.ph.toFixed(2)}) * ${amp}), w);
+    }`).join('');
+}
+
+// 翅膀上下拍：x0–x1、y 比 rootY 高的部分繞 (px, rootY) 旋轉
+export function wingMotion(x0, x1, rootY, px, speed = 9, amp = 0.7, bias = -0.2) {
+  return `
+    {
+      float wing = smoothstep(${my(rootY)}, ${my(rootY - 40)}, p.y) * smoothstep(${mx(x0 - 20)}, ${mx(x0 + 20)}, p.x) * smoothstep(${mx(x1 + 20)}, ${mx(x1 - 20)}, p.x);
+      p = mix(p, rotZ(p, vec2(${mx(px)}, ${my(rootY)}), sin(t * ${speed.toFixed(1)}) * ${amp} + ${bias}), wing);
+      p.z += sin(t * ${speed.toFixed(1)}) * 0.05 * wing;
+    }`;
+}

@@ -1,19 +1,5 @@
-// 貓空場景的角色（代碼 11–30 保留給貓空）
-import { circle, ellipse, ribbon, mx, my } from '../../core/shapes.js';
-
-// 四隻腳輪流擺動的動作程式。legs: [{x0,x1,px,py,ph}]（角色畫布座標）
-function legMotion(legs, speed = 4, amp = 0.35) {
-  return legs.map((l) => `
-    {
-      float w = smoothstep(${my(l.py - 10)}, ${my(l.py + 25)}, p.y) * smoothstep(${mx(l.x0 - 12)}, ${mx(l.x0 + 6)}, p.x) * smoothstep(${mx(l.x1 + 12)}, ${mx(l.x1 - 6)}, p.x);
-      p = mix(p, rotZ(p, vec2(${mx(l.px)}, ${my(l.py)}), sin(t * ${speed.toFixed(1)} + ${l.ph.toFixed(2)}) * ${amp}), w);
-    }`).join('');
-}
-
-function leg(x0, x1, top, bottom) {
-  const r = (x1 - x0) / 2;
-  return `M${x0} ${top}L${x1} ${top}L${x1} ${bottom - r}A${r} ${r} 0 0 1 ${x0} ${bottom - r}Z`;
-}
+// 貓空纜車場景的角色（代碼 11–20；木柵茶山用 21–30）
+import { circle, ellipse, mx, my, wingMotion } from '../../core/shapes.js';
 
 // ---------- 貓空纜車車廂 ----------
 const gondola = {
@@ -72,88 +58,74 @@ const magpie = {
   `,
 };
 
-// ---------- 大貓熊 ----------
-const pandaLegs = [
-  { x0: 282, x1: 352, px: 318, py: 420, ph: 0 }, { x0: 370, x1: 440, px: 405, py: 420, ph: 3.14 },
-  { x0: 560, x1: 630, px: 595, py: 420, ph: 3.14 }, { x0: 648, x1: 718, px: 683, py: 420, ph: 0 },
-];
-const panda = {
-  code: 13, id: 'panda', name: '大貓熊', en: 'Giant Panda',
-  tip: '木柵動物園的明星！黑白配色，或畫成彩虹貓熊也可以。',
+// ---------- 領角鴞 ----------
+const owl = {
+  code: 16, id: 'owl', name: '領角鴞', en: 'Collared Scops Owl',
+  tip: '領角鴞頭上有兩撮像耳朵的羽毛，大大的眼睛晚上看得很清楚！',
   outline: [
-    ...pandaLegs.map((l) => leg(l.x0, l.x1, 400, 592)),
-    'M246 330C246 214 380 176 520 184C650 192 726 250 734 330C740 392 706 448 650 462L330 462C276 448 246 398 246 330Z', // 身體
-    circle(232, 300, 26),                                                                                              // 尾巴
-    circle(726, 152, 40), circle(842, 158, 36),                                                                        // 耳朵
-    ellipse(790, 262, 120, 108),                                                                                       // 頭
+    'M384 330L248 352L258 394L396 372Z',                                                                    // 尾巴
+    'M370 340C380 260 470 210 580 214C660 218 700 270 696 330C690 400 620 440 530 440C440 440 366 410 370 340Z', // 身體
+    'M474 262C440 170 470 86 560 34C584 96 612 166 646 240Z',                                               // 翅膀
+    ellipse(704, 238, 104, 96),                                                                             // 頭
+    'M640 168L622 92L690 150Z', 'M732 150L770 82L784 164Z',                                                 // 耳羽
+    'M798 240C830 246 836 278 810 298L790 272Z',                                                            // 嘴
   ],
   details: [
-    'M560 196C604 290 604 380 584 452',   // 肩膀黑帶
-    ellipse(752, 252, 30, 24), ellipse(846, 256, 26, 22), // 眼圈
-    'M820 320Q840 336 860 320',
+    'M640 176C620 230 640 300 700 322C750 336 790 310 804 280',  // 臉盤
+    'M530 200C528 150 546 110 574 76', 'M572 222C574 170 590 132 612 110', // 羽毛
+    'M590 330l20 14l20-14', 'M550 370l20 14l20-14', 'M630 376l20 14l20-14', 'M500 330l20 14l20-14',
   ],
-  dots: [circle(756, 250, 8), circle(844, 254, 8), ellipse(800, 300, 16, 11)],
-  rings: [],
-  size: 2.6, depth: 0.09, radius: 80,
-  behavior: { type: 'walk', speed: 0.7 },
-  motion: legMotion(pandaLegs, 4.5, 0.32) + `
-    float head = smoothstep(${mx(690)}, ${mx(720)}, p.x) * smoothstep(${my(420)}, ${my(380)}, p.y);
-    p.y += sin(t * 4.5) * 0.008 * head;
+  dots: [circle(748, 228, 14)],
+  rings: [circle(744, 228, 32)],
+  size: 2.2, depth: 0.07, radius: 60,
+  behavior: { type: 'swim', speed: 1.5, yRange: [1.5, 6], turn: 1 },
+  motion: wingMotion(474, 646, 250, 560, 7, 0.65) + `
+    float tail = smoothstep(${mx(400)}, ${mx(300)}, p.x);
+    p.y += sin(t * 3.0) * 0.015 * tail;
   `,
 };
 
-// ---------- 台灣黑熊 ----------
-const bearLegs = [
-  { x0: 250, x1: 330, px: 290, py: 430, ph: 0 }, { x0: 350, x1: 430, px: 390, py: 430, ph: 3.14 },
-  { x0: 590, x1: 670, px: 630, py: 430, ph: 3.14 }, { x0: 690, x1: 770, px: 730, py: 430, ph: 0 },
-];
-const bear = {
-  code: 14, id: 'bear', name: '台灣黑熊', en: 'Formosan Black Bear',
-  tip: '胸前有一個白色的 V 字，是台灣黑熊的招牌！',
+// ---------- 大冠鷲 ----------
+const eagle = {
+  code: 17, id: 'eagle', name: '大冠鷲', en: 'Crested Serpent Eagle',
+  tip: '大冠鷲常在山上盤旋，會發出「忽溜～忽溜～」的叫聲。尾巴有一條白色帶子。',
   outline: [
-    ...bearLegs.map((l) => leg(l.x0, l.x1, 400, 596)),
-    'M220 340C214 230 330 170 500 168C660 166 780 220 790 320C796 400 760 456 700 470L300 470C246 456 222 404 220 340Z', // 身體
-    circle(212, 300, 22),                                                                                             // 尾巴
-    circle(770, 150, 32), circle(860, 162, 28),                                                                       // 耳朵
-    'M720 200C760 160 860 160 900 210C920 236 930 258 960 270C990 284 990 324 956 334C920 344 880 344 840 350C780 356 730 330 716 290C708 260 708 226 720 200Z', // 頭＋鼻子
+    'M352 294L170 266L160 342L352 330Z',                                                                    // 尾巴
+    'M330 300C380 250 520 236 640 246C720 254 760 286 756 312C740 350 640 362 540 358C440 354 370 336 330 300Z', // 身體
+    'M430 266C380 150 420 60 520 22C620 0 700 30 744 60C682 110 642 180 642 256Z',                          // 大翅膀
+    ellipse(772, 282, 66, 56),                                                                              // 頭
+    'M722 238C680 212 640 218 612 246C650 252 690 262 722 272Z',                                            // 冠羽
+    'M826 268C860 268 882 290 870 318C860 306 848 302 830 302Z',                                            // 鉤嘴
   ],
   details: [
-    'M660 300L700 350L740 300',           // 胸前 V 字
-    'M930 300Q930 316 912 318',
+    'M232 272L224 338', 'M290 282L286 334',                       // 尾羽白帶
+    'M500 70C520 130 540 190 560 254', 'M580 44C592 110 604 180 612 250', 'M450 150C470 190 490 230 500 260',
+    'M824 270L824 300',
   ],
-  dots: [circle(842, 236, 9), ellipse(970, 290, 15, 11)],
-  rings: [circle(842, 236, 18)],
-  size: 2.9, depth: 0.09, radius: 85,
-  behavior: { type: 'walk', speed: 0.8 },
-  motion: legMotion(bearLegs, 4.0, 0.3),
+  dots: [circle(796, 272, 8), circle(560, 300, 7), circle(610, 320, 7), circle(500, 320, 7)],
+  rings: [circle(794, 272, 17)],
+  size: 3.0, depth: 0.06, radius: 55,
+  behavior: { type: 'swim', speed: 1.7, yRange: [2.5, 6.5], turn: 0.7 },
+  motion: wingMotion(430, 744, 262, 540, 3.5, 0.45, -0.05),
 };
 
-// ---------- 白鷺鷥 ----------
-const egretLegs = [
-  { x0: 494, x1: 536, px: 516, py: 350, ph: 0 }, { x0: 556, x1: 598, px: 574, py: 350, ph: 3.14 },
-];
-const egret = {
-  code: 15, id: 'egret', name: '白鷺鷥', en: 'Egret',
-  tip: '白鷺鷥常在田裡散步。羽毛可以加上淡淡的顏色或花紋。',
+// ---------- 綠繡眼 ----------
+const whiteeye = {
+  code: 18, id: 'whiteeye', name: '綠繡眼', en: 'White-eye',
+  tip: '綠繡眼是黃綠色的小鳥，眼睛旁邊有一圈白色的眼圈。',
   outline: [
-    ribbon([[516, 340], [510, 440], [500, 560]], 22, 14),
-    ribbon([[574, 340], [580, 440], [590, 560]], 22, 14),
-    'M470 568L540 568L540 584L470 584Z', 'M560 568L630 568L630 584L560 584Z', // 腳掌
-    'M370 300C420 236 560 226 646 256C690 274 694 318 652 342C570 374 440 366 370 300Z',                      // 身體
-    'M384 296L300 334L392 324Z',                                                                              // 尾羽
-    'M618 274C666 206 640 146 682 96L716 112C684 150 706 222 664 292Z',                                       // 脖子
-    ellipse(708, 100, 42, 28),                                                                                 // 頭
-    'M740 90L868 108L740 114Z',                                                                                // 嘴
+    'M404 318L250 296L256 340L398 362Z',                                                                    // 尾巴
+    'M380 330C390 250 480 210 580 214C660 218 700 260 700 310C700 380 630 420 540 420C450 420 374 400 380 330Z', // 身體
+    'M470 262C450 170 500 100 590 68C590 140 600 200 624 252Z',                                             // 翅膀
+    circle(690, 252, 88),                                                                                   // 頭
+    'M764 232L842 248L764 268Z',                                                                            // 嘴
   ],
-  details: ['M440 300C500 280 560 280 610 300', 'M460 320C520 304 580 306 620 320'],
-  dots: [circle(716, 94, 7)],
-  rings: [],
-  size: 2.2, depth: 0.06, radius: 50,
-  behavior: { type: 'walk', speed: 0.55 },
-  motion: legMotion(egretLegs, 3.0, 0.3) + `
-    float neck = smoothstep(${mx(610)}, ${mx(650)}, p.x) * smoothstep(${my(300)}, ${my(250)}, p.y);
-    p.x += sin(t * 3.0) * 0.015 * neck;
-  `,
+  details: ['M690 336C660 368 610 386 556 386', 'M520 210C520 170 540 130 570 104', 'M556 226C560 190 572 160 590 140'],
+  dots: [circle(712, 240, 11)],
+  rings: [circle(710, 240, 28)],
+  size: 1.5, depth: 0.08, radius: 70,
+  behavior: { type: 'swim', speed: 2.6, yRange: [0.5, 5.5], turn: 1.8 },
+  motion: wingMotion(470, 624, 256, 550, 14, 0.75),
 };
 
-export default [gondola, magpie, panda, bear, egret];
+export default [gondola, magpie, owl, eagle, whiteeye];

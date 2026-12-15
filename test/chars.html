@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>角色線稿預覽</title>
+<style>body{margin:0;background:#ddd;font:14px sans-serif;display:flex;flex-wrap:wrap;gap:8px;padding:8px}figure{margin:0;background:#fff;padding:4px}svg,canvas{width:400px;height:250px;display:block}</style></head><body>
+<script type="module">
+import { getScene } from '../js/core/registry.js';
+import { characterSVG, demoTexture } from '../js/core/art.js';
+const sc = getScene(new URLSearchParams(location.search).get('scene'));
+for (const ch of sc.characters) {
+  const f = document.createElement('figure');
+  f.innerHTML = `<svg viewBox="0 0 1000 625"><rect width="1000" height="625" fill="#fff" stroke="#ccc"/>${characterSVG(ch)}</svg><figcaption>${ch.code} ${ch.name}</figcaption>`;
+  if (new URLSearchParams(location.search).get('demo')) f.prepend(demoTexture(ch, 400, 250, 0.3));
+  document.body.append(f);
+}
+</script></body></html>
