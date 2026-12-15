@@ -1,7 +1,7 @@
 // 3D 世界：場景環境（由各場景提供）＋ 學生角色的出生、游動、退場。
 import * as THREE from '../lib/three.module.min.js';
 import { getCharacter } from './registry.js';
-import { getKind, makeMaterial, textureFrom, timeUniform } from './creature.js';
+import { getKind, makeMaterial, textureFrom, timeUniform, padTexture } from './creature.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -82,7 +82,7 @@ export function createWorld(container, scene, opts = {}) {
     const existing = rec.owner ? creatures.find((c) => c.owner === rec.owner) : null;
     const canvas = await toCanvas(rec.image);
     const kind = getKind(ch, quality);
-    const tex = textureFrom(canvas);
+    const tex = textureFrom(padTexture(ch, canvas));
     const mat = makeMaterial(kind, tex);
     const mesh = new THREE.Mesh(kind.geometry, mat);
     mesh.rotation.order = 'YZX';

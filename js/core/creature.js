@@ -32,14 +32,51 @@ function distance(inside, W, H) {
 function buildGeometry(ch, GX) {
   const GY = Math.round(GX * ART.h / ART.w);
   const VX = GX + 1, VY = GY + 1;
-  // 在格點上取樣遮罩（遮罩畫大一點再取樣，避免細觸手漏掉）
-  const S = 4;
-  const mc = maskCanvas(ch, VX * S, VY * S, 6).getContext('2d').getImageData(0, 0, VX * S, VY * S).data;
+  // 高解析度遮罩（和著色紙輪廓完全一致，含外框線）
+  const S = 6, MW = GX * S, MH = GY * S;
+  const mc = maskCanvas(ch, MW, MH, 0).getContext('2d').getImageData(0, 0, MW, MH).data;
+  const at = (gx, gy) => { // 格點座標（可為小數）是否在角色裡
+    const px = Math.min(MW - 1, Math.max(0, Math.round(gx * S))), py = Math.min(MH - 1, Math.max(0, Math.round(gy * S)));
+    return mc[(py * MW + px) * 4 + 3] > 127;
+  };
   const inside = new Uint8Array(VX * VY);
+  for (let y = 0; y < VY; y++) for (let x = 0; x < VX; x++) inside[y * VX + x] = at(x, y) ? 1 : 0;
+  // 外圈的格點：沿著往裡面的方向，找到輪廓的確切位置，把點移到輪廓上（正反兩面在這裡接起來）
+  const snapX = new Float32Array(VX * VY), snapY = new Float32Array(VX * VY);
   for (let y = 0; y < VY; y++) for (let x = 0; x < VX; x++) {
-    let on = 0;
-    for (let a = 0; a < S && !on; a++) for (let b = 0; b < S; b++) if (mc[(((y * S + a) * VX * S) + x * S + b) * 4] > 100) { on = 1; break; }
-    inside[y * VX + x] = on;
+    const i = y * VX + x; snapX[i] = x; snapY[i] = y;
+    if (inside[i]) continue;
+    let sx = 0, sy = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= VX || ny >= VY || !inside[ny * VX + nx]) continue;
+      let lo = 0, hi = 1; // 0 = 外面這點，1 = 裡面的鄰點
+      for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (at(x + dx * m, y + dy * m)) hi = m; else lo = m; }
+      sx += x + dx * hi; sy += y + dy * hi; n++;
+    }
+    if (n) { snapX[i] = sx / n; snapY[i] = sy / n; }
+  }
+  // 讓外圈平滑一點（避免鋸齒），貼圖往內縮一點點，邊緣才會是黑色外框線而不是白紙
+  const ring = (i) => !inside[i] && (snapX[i] !== i % VX || snapY[i] !== Math.floor(i / VX));
+  for (let it = 0; it < 2; it++) {
+    const nx = Float32Array.from(snapX), ny = Float32Array.from(snapY);
+    for (let i = 0; i < VX * VY; i++) {
+      if (!ring(i)) continue;
+      const x = i % VX, y = Math.floor(i / VX);
+      let ax = snapX[i] * 2, ay = snapY[i] * 2, w = 2;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= VX || Y >= VY) continue;
+        const j = Y * VX + X; if (ring(j)) { ax += snapX[j]; ay += snapY[j]; w++; }
+      }
+      nx[i] = ax / w; ny[i] = ay / w;
+    }
+    snapX.set(nx); snapY.set(ny);
+  }
+  const uvX = Float32Array.from(snapX), uvY = Float32Array.from(snapY);
+  for (let i = 0; i < VX * VY; i++) {
+    if (!ring(i)) continue;
+    const dx = snapX[i] - i % VX, dy = snapY[i] - Math.floor(i / VX), l = Math.hypot(dx, dy) || 1;
+    uvX[i] += dx / l * 0.8; uvY[i] += dy / l * 0.8;
   }
   const dist = distance(inside, VX, VY);
   const cell = ART.w / GX;                       // 每格多少「角色單位」
@@ -61,8 +98,9 @@ function buildGeometry(ch, GX) {
       const i = y * VX + x; if (!used[i]) continue;
       const t = Math.min(1, dist[i] / R);
       const z = depth * Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t)));
-      pos.push(x / GX - 0.5, (GY / 2 - y) / GX, side ? -z : z);
-      uv.push(x / GX, 1 - y / GY);
+      const X = snapX[i], Y = snapY[i];
+      pos.push(X / GX - 0.5, (GY / 2 - Y) / GX, side ? -z : z);
+      uv.push(uvX[i] / GX, 1 - uvY[i] / GY);
       map[i] = base + n++;
     }
     for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) {
@@ -105,7 +143,7 @@ vec3 rotZ(vec3 p, vec2 c, float a) {
 export function makeMaterial(kind, texture) {
   const { ch } = kind;
   const mat = new THREE.MeshLambertMaterial({
-    map: texture, alphaMap: kind.alpha, alphaTest: 0.5, side: THREE.DoubleSide,
+    map: texture, side: THREE.FrontSide,
     emissive: ch.glow ? 0xffffff : 0x000000, emissiveMap: ch.glow ? texture : null, emissiveIntensity: ch.glow ? 0.35 : 0,
   });
   const phase = { value: Math.random() * 100 };
@@ -129,4 +167,22 @@ export function textureFrom(source) {
   t.anisotropy = 4;
   t.needsUpdate = true;
   return t;
+}
+
+// 角色外面的白紙塗成深色外框色，模型邊緣（和遠看時的縮圖）才不會透出白邊
+const outsideCache = new Map();
+export function padTexture(ch, src) {
+  const w = src.width, h = src.height, key = ch.code + ':' + w + 'x' + h;
+  if (!outsideCache.has(key)) {
+    const o = document.createElement('canvas'); o.width = w; o.height = h;
+    const g = o.getContext('2d');
+    g.fillStyle = '#161616'; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'destination-out';
+    g.drawImage(maskCanvas(ch, w, h, -4), 0, 0);
+    outsideCache.set(key, o);
+  }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(src, 0, 0); g.drawImage(outsideCache.get(key), 0, 0);
+  return c;
 }
