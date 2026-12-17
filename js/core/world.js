@@ -70,9 +70,12 @@ export function createWorld(container, scene, opts = {}) {
   new ResizeObserver(resize).observe(container);
   resize();
 
+  // 走路的範圍：場景可以用 walk.lanes 指定好幾條步道，每隻角色固定走其中一條
+  const laneOf = (c) => (scene.walk.lanes ? scene.walk.lanes[c.lane || 0] : scene.walk);
+
   function pickTarget(c) {
     const b = c.ch.behavior, y = b.yRange || [B.y[0], B.y[1]];
-    if (b.type === 'walk' && scene.walk) { const W = scene.walk; return new THREE.Vector3(rand(W.x[0], W.x[1]), W.y, rand(W.z[0], W.z[1])); }
+    if (b.type === 'walk' && scene.walk) { const W = laneOf(c); return new THREE.Vector3(rand(W.x[0], W.x[1]), W.y, rand(W.z[0], W.z[1])); }
     return new THREE.Vector3(rand(B.x[0], B.x[1]), rand(y[0], y[1]), rand(B.z[0], B.z[1]));
   }
 
@@ -100,7 +103,8 @@ export function createWorld(container, scene, opts = {}) {
     if (!kind.geometry.boundingBox) kind.geometry.computeBoundingBox();
     c.minY = kind.geometry.boundingBox.min.y; c.maxY = kind.geometry.boundingBox.max.y;
     if (b.type === 'walk' && scene.walk) {
-      const W = scene.walk;
+      if (scene.walk.lanes) c.lane = Math.floor(Math.random() * scene.walk.lanes.length);
+      const W = laneOf(c);
       group.position.set(rand(W.x[0], W.x[1]), W.y, rand(W.z[0], W.z[1]));
       c.pause = 0;
     }
@@ -173,7 +177,7 @@ export function createWorld(container, scene, opts = {}) {
     }
     if (b.type === 'walk' && scene.walk) {
       // 在地上走：走到目標，有時停下來休息
-      const W = scene.walk;
+      const W = laneOf(c);
       if (c.pause > 0) { c.pause -= dt; c.vel.multiplyScalar(1 - Math.min(1, dt * 4)); }
       else {
         tmp.subVectors(c.target, p); tmp.y = 0;
