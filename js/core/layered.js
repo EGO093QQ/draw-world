@@ -62,17 +62,19 @@ export function createLayered(scene, camera, opts) {
   }
 
   // ---- 會動的小物件 ----
-  // mode: swing（掛線擺動）、sun（輕轉＋呼吸）、spin（一直轉）、drift（橫向飄過去，循環）
+  // mode: swing（掛線擺動）、sun（輕轉＋呼吸）、spin（一直轉）、drift（橫向飄過去，循環）、
+  //       twinkle（星星一閃一閃）、flag（旗子飄動，pivot 放在旗桿那一邊）
   const props = (opts.props || []).map((P, i) => {
     const host = layers[P.layer || 'back'];
     const pivot = new THREE.Group();
     const pv = P.pivot || [P.x + P.w / 2, P.y + P.h / 2];
     pivot.position.set(pv[0], pv[1], 0); host.userData.px.add(pivot);
-    const m = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: tex(P.file, true), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    const geo = P.mode === 'flag' ? new THREE.PlaneGeometry(1, 1, 16, 4) : plane;
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex(P.file, true), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     m.scale.set(P.w, -P.h, 1);
     m.position.set(P.x + P.w / 2 - pv[0], P.y + P.h / 2 - pv[1], 0);
     m.renderOrder = host.userData.order + 0.5; pivot.add(m);
-    return { P, pivot, pv, phase: i * 1.7 };
+    return { P, pivot, pv, phase: i * 1.7, geo, base: P.mode === 'flag' ? Float32Array.from(geo.attributes.position.array) : null };
   });
 
   let lastKey = '';
@@ -100,9 +102,24 @@ export function createLayered(scene, camera, opts) {
     update(t) {
       fit();
       time.value = t;
-      for (const { P, pivot, pv, phase } of props) {
+      for (const { P, pivot, pv, phase, geo, base } of props) {
         const sp = P.speed ?? 0.6;
         if (P.mode === 'spin') pivot.rotation.z = t * sp;
+        else if (P.mode === 'twinkle') {
+          // 星星：一下亮一下暗（只會變大不會變小，原圖才不會露出來）
+          const k = Math.pow(0.5 + 0.5 * Math.sin(t * sp + phase), 3);
+          pivot.scale.setScalar(1 + k * (P.pulse ?? 0.22));
+          pivot.rotation.z = Math.sin(t * sp * 0.5 + phase) * 0.12;
+        } else if (P.mode === 'flag') {
+          // 旗子：波浪從旗桿往外傳，越外面擺越大
+          const pos = geo.attributes.position;
+          for (let j = 0; j < pos.count; j++) {
+            const x = base[j * 3], y = base[j * 3 + 1], u = x + 0.5;
+            const w = Math.sin(t * sp - u * 5.5 + phase);
+            pos.setXYZ(j, x - u * 0.05 * (1 - Math.cos(t * sp * 0.5)), y + w * 0.13 * u, w * 0.05 * u);
+          }
+          pos.needsUpdate = true;
+        }
         else if (P.mode === 'sun') { pivot.rotation.z = Math.sin(t * sp + phase) * (P.swing ?? 0.06); pivot.scale.setScalar(1 + Math.sin(t * 1.3) * (P.pulse ?? 0.035)); }
         else if (P.mode === 'drift') {
           // 慢慢往右飄，飄出畫面後從左邊再出現

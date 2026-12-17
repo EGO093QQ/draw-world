@@ -3,8 +3,13 @@
 import ocean from '../scenes/ocean/index.js';
 import maokong from '../scenes/maokong/index.js';
 import teahill from '../scenes/teahill/index.js';
+import space from '../scenes/space/index.js';
+import desert from '../scenes/desert/index.js';
+import savanna from '../scenes/savanna/index.js';
+import forest from '../scenes/forest/index.js';
+import school from '../scenes/school/index.js';
 
-export const SCENES = [ocean, maokong, teahill];
+export const SCENES = [ocean, maokong, teahill, space, desert, savanna, forest, school];
 
 export function getScene(id) {
   return SCENES.find((s) => s.id === id) || SCENES[0];
