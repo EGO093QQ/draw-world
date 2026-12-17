@@ -1,7 +1,7 @@
-// 木柵茶山場景：用一張手繪背景圖拆成好幾個圖層，放在 3D 空間不同深度。
-//   天空（只有漸層）→ 雲（慢慢飄）→ 遠中景（山、茶亭、茶園、後方步道）
-//   → 兩條步道中間的茶樹與石牆（會擋住後方步道的動物）→ 前景欄杆、茶籃、茶葉（會擋住前方步道的動物）
-// 茶樹、茶葉、樹枝用同一個「風」的扭動場，所以圖層之間不會錯開。另外有茶葉偶爾飄落。
+// 木柵茶山場景（手工布偶風）：用一張手作風背景圖拆成好幾個圖層，放在 3D 空間不同深度。
+//   遠中景（天空、山、茶亭、茶園、後方步道）→ 掛在線上的雲朵、太陽（會輕輕擺動）
+//   → 兩條步道中間的茶樹與石牆（會擋住後方步道的動物）→ 前景茶葉、茶籃（會擋住前方步道的動物）
+// 茶樹、茶葉、樹枝、繡球花用同一個「風」的扭動場，所以圖層之間不會錯開。另外有布做的茶葉偶爾飄落。
 import * as THREE from '../../lib/three.module.min.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -9,7 +9,14 @@ const IMG_W = 1672, IMG_H = 941, IMG_ASPECT = IMG_W / IMG_H;
 const art = (f) => new URL(`./art/${f}`, import.meta.url).href;
 
 // 圖層深度（z）：動物走在 z≈1（前方步道）與 z≈-3.5（後方步道）
-const Z = { sky: -62, clouds: -60, back: -55, hedge: -1.2, front: 3.6 };
+const Z = { back: -55, hedge: -1.2, front: 3.6 };
+// 掛在天上的布偶雲和太陽：圖片位置（像素）與擺動支點
+const PROPS = [
+  { file: 'cloud0.webp', x: 710, y: 0, w: 246, h: 191, pivot: [833, -80], swing: 0.022, speed: 0.75 },
+  { file: 'cloud1.webp', x: 1079, y: 0, w: 225, h: 197, pivot: [1191, -80], swing: 0.02, speed: 0.62 },
+  { file: 'cloud2.webp', x: 1533, y: 0, w: 139, h: 167, pivot: [1603, -80], swing: 0.025, speed: 0.83 },
+  { file: 'sun3.webp', x: 1304, y: 0, w: 212, h: 155, pivot: [1410, 62], swing: 0.06, speed: 0.45, pulse: 0.035 },
+];
 
 const loader = new THREE.TextureLoader();
 function tex(file, srgb) {
@@ -32,8 +39,11 @@ function leafTexture(light, dark) {
   g.beginPath(); g.moveTo(8, 32); g.quadraticCurveTo(64, 28, 122, 30); g.stroke();
   g.lineWidth = 1.4;
   for (let i = 0; i < 5; i++) { const x = 26 + i * 18; g.beginPath(); g.moveTo(x, 31); g.lineTo(x + 12, 14 + i); g.moveTo(x, 31); g.lineTo(x + 12, 48 - i); g.stroke(); }
-  g.strokeStyle = 'rgba(255,255,220,.35)'; g.lineWidth = 3;
-  g.beginPath(); g.moveTo(30, 16); g.quadraticCurveTo(64, 8, 100, 14); g.stroke();
+  // 布偶風：沿著葉緣的白色縫線
+  g.strokeStyle = 'rgba(255,255,240,.9)'; g.lineWidth = 2; g.setLineDash([6, 5]);
+  g.beginPath(); g.moveTo(14, 32);
+  g.bezierCurveTo(40, 10, 90, 10, 114, 30);
+  g.bezierCurveTo(90, 52, 40, 54, 14, 32); g.stroke(); g.setLineDash([]);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -55,7 +65,7 @@ void main(){
 }`;
 
 export function createEnvironment(scene, camera) {
-  scene.background = new THREE.Color('#bfe3f7');
+  scene.background = new THREE.Color('#2aa6f0');
   scene.add(new THREE.HemisphereLight('#fffaf0', '#86a860', 2.4));
   const sun = new THREE.DirectionalLight('#fff1d6', 1.8);
   sun.position.set(-6, 10, 8); scene.add(sun);
@@ -69,20 +79,27 @@ export function createEnvironment(scene, camera) {
     m.position.z = z; m.userData.z = z; m.frustumCulled = false;
     scene.add(m); layers.push(m); return m;
   }
-  // 天空漸層
-  addLayer(new THREE.MeshBasicMaterial({ map: tex('sky.png', true), fog: false, depthWrite: false }), Z.sky);
-  // 雲：可以左右循環捲動
-  const cloudTex = tex('clouds.webp', true);
-  cloudTex.wrapS = THREE.RepeatWrapping;
-  addLayer(new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, fog: false, depthWrite: false }), Z.clouds);
-  // 三個由同一張圖切出的圖層（masks.png：R=天空以外、G=中間茶樹以下、B=前景）
+  // 三個由同一張圖切出的圖層（masks.png：R=全部、G=中間茶樹以下、B=前景）
   const mk = (chan) => new THREE.ShaderMaterial({
     uniforms: { map: { value: color }, masks: { value: masks }, sway: { value: sway }, chan: { value: new THREE.Vector3(...chan) }, t: time },
     vertexShader: layerVert, fragmentShader: layerFrag, transparent: true, depthWrite: false,
   });
-  addLayer(mk([1, 0, 0]), Z.back);
-  addLayer(mk([0, 1, 0]), Z.hedge);
-  addLayer(mk([0, 0, 1]), Z.front);
+  const back = addLayer(mk([1, 0, 0]), Z.back); back.renderOrder = -3;
+  addLayer(mk([0, 1, 0]), Z.hedge).renderOrder = -1;
+  addLayer(mk([0, 0, 1]), Z.front).renderOrder = 0;
+
+  // 雲和太陽：掛在背景圖層上，單位是原圖像素（左上為原點、往下為正）
+  const px = new THREE.Group();
+  px.position.set(-0.5, 0.5, 0.001); px.scale.set(1 / IMG_W, -1 / IMG_H, 1);
+  back.add(px);
+  const props = PROPS.map((P, i) => {
+    const pivot = new THREE.Group(); pivot.position.set(P.pivot[0], P.pivot[1], 0); px.add(pivot);
+    const m = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: tex(P.file, true), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    m.scale.set(P.w, -P.h, 1);   // 抵消上面的 y 翻轉，圖片才不會上下顛倒
+    m.position.set(P.x + P.w / 2 - P.pivot[0], P.y + P.h / 2 - P.pivot[1], 0);
+    m.renderOrder = -2; pivot.add(m);
+    return { P, pivot, phase: i * 1.7 };
+  });
 
   // 每個圖層都剛好鋪滿畫面（像 CSS 的 cover），從鏡頭看起來就是原本那張圖
   let lastKey = '';
@@ -137,7 +154,11 @@ export function createEnvironment(scene, camera) {
       const dt = prev ? Math.min(0.05, t - prev) : 0; prev = t;
       fitLayers();
       time.value = t;
-      cloudTex.offset.x = -t * 0.0032;
+      for (const { P, pivot, phase } of props) {
+        pivot.rotation.z = Math.sin(t * P.speed + phase) * P.swing;
+        if (P.pulse) pivot.scale.setScalar(1 + Math.sin(t * 1.3) * P.pulse);
+        else pivot.position.y = P.pivot[1] + Math.sin(t * P.speed * 1.6 + phase) * 2.5;
+      }
       nextDrop -= dt;
       if (nextDrop <= 0) { dropLeaf(); nextDrop = rand(1.2, 4.5); }
       for (const L of leaves) {
