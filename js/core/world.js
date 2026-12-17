@@ -169,6 +169,7 @@ export function createWorld(container, scene, opts = {}) {
       c.s += speed * dt / len;
       if (c.s > 1) { c.s = 0; c.cable = (c.cable + 1) % scene.cables.length; cb = scene.cables[c.cable]; }
       p.set(cb.from[0] + (cb.to[0] - cb.from[0]) * c.s, cb.from[1] + (cb.to[1] - cb.from[1]) * c.s, cb.from[2] + (cb.to[2] - cb.from[2]) * c.s);
+      if (cb.sag) p.y -= cb.sag * 4 * c.s * (1 - c.s);   // 纜線中間會往下垂
       p.y -= c.maxY * s * 0.97;
       c.mesh.rotation.y = 0;
       c.mesh.rotation.z = Math.sin(now * 1.1 + c.wobble) * 0.04;
