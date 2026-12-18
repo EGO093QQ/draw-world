@@ -76,3 +76,20 @@ export function wingMotion(x0, x1, rootY, px, speed = 9, amp = 0.7, bias = -0.2)
       p.z += sin(t * ${speed.toFixed(1)}) * 0.05 * wing;
     }`;
 }
+
+// 斜斜舉起的一隻翅膀上下拍（給描出來的線稿用）：
+//   a→b 是翅膀根部的斜線（畫布座標，a 在左下、b 在右上），線的左上方算翅膀；
+//   再用 xMin / xMax / yMax 把尾巴、頭切掉。翅膀繞 pivot 轉，bias 往下拍多一點。
+export function wingFlap({ a, b, pivot, xMin = -1000, xMax = 2000, yMax = 2000, speed = 9, amp = 0.3, bias = 0.15 }) {
+  return `
+    {
+      vec2 wa = vec2(${mx(a[0])}, ${my(a[1])});
+      vec2 wd = normalize(vec2(${mx(b[0])}, ${my(b[1])}) - wa);
+      float wing = smoothstep(-0.015, 0.025, dot(p.xy - wa, vec2(-wd.y, wd.x)))
+        * smoothstep(${mx(xMax + 20)}, ${mx(xMax - 20)}, p.x) * smoothstep(${mx(xMin - 20)}, ${mx(xMin + 20)}, p.x)
+        * smoothstep(${my(yMax + 15)}, ${my(yMax - 15)}, p.y);
+      float fl = sin(t * ${speed.toFixed(1)});
+      p = mix(p, rotZ(p, vec2(${mx(pivot[0])}, ${my(pivot[1])}), fl * ${amp} + ${bias}), wing);
+      p.z += fl * 0.04 * wing;
+    }`;
+}

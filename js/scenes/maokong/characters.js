@@ -1,59 +1,46 @@
-// 貓空纜車場景的角色（代碼 11–20；木柵茶山用 21–30）
-import { circle, ellipse, mx, my, wingMotion } from '../../core/shapes.js';
+// 貓空纜車場景的角色（代碼 11–20；木柵茶山用 21–30）。
+// 線稿是 EGO 提供的圖，描成路徑放在 lineart.js（原圖在 /mnt/project-files/maokong-art/lineart/）。
+import { mx, my, wingFlap } from '../../core/shapes.js';
+import LINE from './lineart.js';
 
-// ---------- 貓空纜車車廂 ----------
-const gondola = {
-  code: 11, id: 'gondola', name: '貓空纜車', en: 'Maokong Gondola',
-  tip: '幫車廂設計你自己的花色，窗戶裡也可以畫乘客！',
-  outline: [
-    'M440 22L560 22Q572 22 572 34L572 62Q572 74 560 74L440 74Q428 74 428 62L428 34Q428 22 440 22Z', // 夾在纜線上的抓手
-    'M486 70L514 70L514 168L486 168Z',                                                                // 吊臂
-    'M318 196Q500 132 682 196L682 214L318 214Z',                                                      // 車頂
-    'M330 206L670 206Q712 206 714 250L724 520Q726 584 664 584L336 584Q274 584 276 520L286 250Q288 206 330 206Z', // 車廂
-  ],
-  details: [
-    'M330 262L486 262L486 400L330 400Z', 'M514 262L670 262L670 400L514 400Z',  // 窗戶
-    'M300 440L700 440', 'M296 470L704 470',                                     // 腰線
-    'M500 410L500 580',                                                         // 門縫
-  ],
-  dots: [],
-  rings: [circle(400, 520, 30), circle(600, 520, 30)],
-  size: 2.6, depth: 0.12, radius: 60, faceCamera: true,
-  behavior: { type: 'cable', speed: 1.1 },
-  motion: `
-    // 車廂輕輕晃
+const art = (id) => ({ outline: LINE[id].outline, ink: LINE[id].ink, details: [], dots: [], rings: [] });
+
+// 車廂掛在纜線上輕輕晃（抓手不動，越下面晃越多）
+const swing = `
     float sw = sin(t * 1.3) * 0.04 * smoothstep(${my(120)}, ${my(400)}, p.y);
     p.x += sw;
-  `,
+`;
+
+// ---------- 貓空纜車：圓角車廂 ----------
+const gondola = {
+  code: 11, id: 'gondola', name: '圓角車廂', en: 'Maokong Gondola',
+  tip: '幫車廂設計你自己的花色，窗戶裡也可以畫乘客！',
+  ...art('gondola'),
+  size: 2.6, depth: 0.12, radius: 60, faceCamera: true,
+  behavior: { type: 'cable', speed: 1.1 },
+  motion: swing,
+};
+
+// ---------- 貓空纜車：折角車廂 ----------
+const gondola2 = {
+  code: 13, id: 'gondola2', name: '折角車廂', en: 'Maokong Gondola (angular)',
+  tip: '有稜有角的車廂，每一面都可以塗不同的顏色！',
+  ...art('gondola2'),
+  size: 2.6, depth: 0.12, radius: 60, faceCamera: true,
+  behavior: { type: 'cable', speed: 1.1 },
+  motion: swing,
 };
 
 // ---------- 臺灣藍鵲 ----------
 const magpie = {
   code: 12, id: 'magpie', name: '臺灣藍鵲', en: 'Taiwan Blue Magpie',
   tip: '藍鵲有藍色身體、紅嘴巴和長長的尾巴，也可以畫成你喜歡的顏色！',
-  outline: [
-    'M462 292C500 236 590 222 670 228C760 236 812 270 818 306C800 352 720 372 640 368C560 362 492 336 462 292Z', // 身體
-    ellipse(800, 262, 64, 56),                                                                                  // 頭
-    'M850 246L936 272L850 294Z',                                                                                // 嘴
-    'M486 286C380 300 220 326 52 324C66 342 70 352 62 372C232 372 404 336 512 310Z',                            // 長尾巴
-    'M560 262C556 176 618 86 716 52C700 130 684 204 668 258Z',                                                  // 翅膀
-  ],
-  details: [
-    'M140 330L128 370', 'M100 326L92 370',              // 尾巴斑紋
-    'M600 240C620 180 650 130 690 90', 'M630 250C645 200 665 160 700 120', // 羽毛
-    'M770 318C720 340 680 344 640 342',
-  ],
-  dots: [circle(818, 250, 9)],
-  rings: [circle(818, 250, 17)],
-  size: 2.4, depth: 0.05, radius: 55,
+  ...art('magpie'),
+  size: 2.8, depth: 0.05, radius: 55,
   behavior: { type: 'swim', speed: 2.1, yRange: [1.2, 6], turn: 1.2 },
-  motion: `
-    // 拍翅膀
-    float wing = smoothstep(${my(262)}, ${my(220)}, p.y) * smoothstep(${mx(540)}, ${mx(580)}, p.x) * smoothstep(${mx(740)}, ${mx(700)}, p.x);
-    p = mix(p, rotZ(p, vec2(${mx(615)}, ${my(258)}), sin(t * 9.0) * 0.7 - 0.2), wing);
-    p.z += sin(t * 9.0) * 0.05 * wing;
-    // 尾巴擺動
-    float tail = smoothstep(${mx(480)}, ${mx(200)}, p.x);
+  motion: wingFlap({ a: [450, 450], b: [690, 320], pivot: [620, 385], xMin: 330, xMax: 690, yMax: 405, speed: 9 }) + `
+    // 長尾巴上下擺
+    float tail = smoothstep(${mx(470)}, ${mx(150)}, p.x);
     p.y += sin(t * 3.0 + p.x * 4.0) * 0.02 * tail;
   `,
 };
@@ -62,25 +49,11 @@ const magpie = {
 const owl = {
   code: 16, id: 'owl', name: '領角鴞', en: 'Collared Scops Owl',
   tip: '領角鴞頭上有兩撮像耳朵的羽毛，大大的眼睛晚上看得很清楚！',
-  outline: [
-    'M384 330L248 352L258 394L396 372Z',                                                                    // 尾巴
-    'M370 340C380 260 470 210 580 214C660 218 700 270 696 330C690 400 620 440 530 440C440 440 366 410 370 340Z', // 身體
-    'M474 262C440 170 470 86 560 34C584 96 612 166 646 240Z',                                               // 翅膀
-    ellipse(704, 238, 104, 96),                                                                             // 頭
-    'M640 168L622 92L690 150Z', 'M732 150L770 82L784 164Z',                                                 // 耳羽
-    'M798 240C830 246 836 278 810 298L790 272Z',                                                            // 嘴
-  ],
-  details: [
-    'M640 176C620 230 640 300 700 322C750 336 790 310 804 280',  // 臉盤
-    'M530 200C528 150 546 110 574 76', 'M572 222C574 170 590 132 612 110', // 羽毛
-    'M590 330l20 14l20-14', 'M550 370l20 14l20-14', 'M630 376l20 14l20-14', 'M500 330l20 14l20-14',
-  ],
-  dots: [circle(748, 228, 14)],
-  rings: [circle(744, 228, 32)],
+  ...art('owl'),
   size: 2.2, depth: 0.07, radius: 60,
   behavior: { type: 'swim', speed: 1.5, yRange: [1.5, 6], turn: 1 },
-  motion: wingMotion(474, 646, 250, 560, 7, 0.65) + `
-    float tail = smoothstep(${mx(400)}, ${mx(300)}, p.x);
+  motion: wingFlap({ a: [250, 420], b: [580, 300], pivot: [530, 340], xMax: 570, yMax: 400, speed: 7 }) + `
+    float tail = smoothstep(${mx(330)}, ${mx(170)}, p.x) * smoothstep(${my(400)}, ${my(440)}, p.y);
     p.y += sin(t * 3.0) * 0.015 * tail;
   `,
 };
@@ -89,43 +62,21 @@ const owl = {
 const eagle = {
   code: 17, id: 'eagle', name: '大冠鷲', en: 'Crested Serpent Eagle',
   tip: '大冠鷲常在山上盤旋，會發出「忽溜～忽溜～」的叫聲。尾巴有一條白色帶子。',
-  outline: [
-    'M352 294L170 266L160 342L352 330Z',                                                                    // 尾巴
-    'M330 300C380 250 520 236 640 246C720 254 760 286 756 312C740 350 640 362 540 358C440 354 370 336 330 300Z', // 身體
-    'M430 266C380 150 420 60 520 22C620 0 700 30 744 60C682 110 642 180 642 256Z',                          // 大翅膀
-    ellipse(772, 282, 66, 56),                                                                              // 頭
-    'M722 238C680 212 640 218 612 246C650 252 690 262 722 272Z',                                            // 冠羽
-    'M826 268C860 268 882 290 870 318C860 306 848 302 830 302Z',                                            // 鉤嘴
-  ],
-  details: [
-    'M232 272L224 338', 'M290 282L286 334',                       // 尾羽白帶
-    'M500 70C520 130 540 190 560 254', 'M580 44C592 110 604 180 612 250', 'M450 150C470 190 490 230 500 260',
-    'M824 270L824 300',
-  ],
-  dots: [circle(796, 272, 8), circle(560, 300, 7), circle(610, 320, 7), circle(500, 320, 7)],
-  rings: [circle(794, 272, 17)],
+  ...art('eagle'),
   size: 3.0, depth: 0.06, radius: 55,
   behavior: { type: 'swim', speed: 1.7, yRange: [2.5, 6.5], turn: 0.7 },
-  motion: wingMotion(430, 744, 262, 540, 3.5, 0.45, -0.05),
+  // 大鳥拍得慢、幅度小，比較像在滑翔
+  motion: wingFlap({ a: [300, 430], b: [640, 360], pivot: [580, 380], xMax: 640, yMax: 428, speed: 3.5, amp: 0.25, bias: 0.1 }),
 };
 
 // ---------- 綠繡眼 ----------
 const whiteeye = {
   code: 18, id: 'whiteeye', name: '綠繡眼', en: 'White-eye',
   tip: '綠繡眼是黃綠色的小鳥，眼睛旁邊有一圈白色的眼圈。',
-  outline: [
-    'M404 318L250 296L256 340L398 362Z',                                                                    // 尾巴
-    'M380 330C390 250 480 210 580 214C660 218 700 260 700 310C700 380 630 420 540 420C450 420 374 400 380 330Z', // 身體
-    'M470 262C450 170 500 100 590 68C590 140 600 200 624 252Z',                                             // 翅膀
-    circle(690, 252, 88),                                                                                   // 頭
-    'M764 232L842 248L764 268Z',                                                                            // 嘴
-  ],
-  details: ['M690 336C660 368 610 386 556 386', 'M520 210C520 170 540 130 570 104', 'M556 226C560 190 572 160 590 140'],
-  dots: [circle(712, 240, 11)],
-  rings: [circle(710, 240, 28)],
+  ...art('whiteeye'),
   size: 1.5, depth: 0.08, radius: 70,
   behavior: { type: 'swim', speed: 2.6, yRange: [0.5, 5.5], turn: 1.8 },
-  motion: wingMotion(470, 624, 256, 550, 14, 0.75),
+  motion: wingFlap({ a: [260, 425], b: [590, 325], pivot: [550, 330], xMax: 565, yMax: 428, speed: 14, amp: 0.32 }),
 };
 
-export default [gondola, magpie, owl, eagle, whiteeye];
+export default [gondola, gondola2, magpie, owl, eagle, whiteeye];
