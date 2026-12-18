@@ -1,43 +1,49 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>力行畫世界</title>
-<link rel="stylesheet" href="css/style.css">
-<style>
-  body{background:#fff}
-  .hero{background:linear-gradient(180deg,#63d2f2 0,#2799c9 45%,#0f6593 100%);color:#fff;position:relative;overflow:hidden}
-  .hero .wrap{padding:48px 16px 76px;position:relative;z-index:1;text-align:center}
-  .hero .slogan{font-size:clamp(22px,3.6vw,34px);font-weight:900;letter-spacing:.06em;margin:14px 0 0;line-height:1.4}
-  .hero canvas{position:absolute;inset:0;width:100%;height:100%}
-  .steps{list-style:none;padding:0;display:flex;flex-direction:column;gap:16px;max-width:760px;margin:-40px auto 40px;position:relative;z-index:2}
-  .step{background:#fff;border-radius:22px;padding:18px 22px;box-shadow:0 10px 40px #0d223822;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-  .n{width:48px;height:48px;flex:none;border-radius:50%;background:var(--sun);color:var(--ink);font-weight:900;display:grid;place-items:center;font-size:24px}
-  .step h2{margin:0;font-size:clamp(24px,2.6vw,30px);line-height:1.2;flex:1 1 8em}
-  .step .act{display:flex;gap:8px;flex:0 1 300px;flex-wrap:wrap}
-  .step .act>*{flex:1 1 130px}
-  .step select{width:100%;font-weight:700}
-  footer{padding:24px 16px;text-align:center}
-</style>
-</head>
-<body>
-<section class="hero">
-  <canvas id="bg" aria-hidden="true"></canvas>
-  <div class="wrap">
-    <h1>力行畫世界</h1>
-    <p class="slogan">畫出心中的世界，走進畫中的世界</p>
-  </div>
-</section>
-<main class="wrap">
-  <ol class="steps">
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>力行畫世界</title><link rel="stylesheet" href="css/style.css"><style>
+.steps{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:16px}
+.step{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.n{flex:none;display:grid;place-items:center;font-weight:900}
+.step h2{margin:0;flex:1 1 8em;line-height:1.2}
+.step .act{display:flex;gap:10px;flex:0 1 300px;flex-wrap:wrap}
+.step .act>*{flex:1 1 130px}
+.step select{width:100%;font-weight:700}
+footer{text-align:center;padding:28px 16px;font-size:15px}
+
+body{background:#fffaf0;color:#1f2a44}
+.hero{position:relative;text-align:center;padding:64px 16px 40px;overflow:hidden}
+.dd{position:absolute;inset:0;width:100%;height:100%;opacity:.9}
+@media (max-width:600px){.dd{opacity:.35}}
+.hero h1{position:relative;font-size:clamp(44px,8vw,84px);margin:0;color:#1f2a44;letter-spacing:.06em}
+.hero h1 span:nth-child(1){color:#f2545b}.hero h1 span:nth-child(2){color:#ff9f1c}.hero h1 span:nth-child(3){color:#2ec4b6}.hero h1 span:nth-child(4){color:#3a86ff}.hero h1 span:nth-child(5){color:#8338ec}
+.hero p{position:relative;display:inline-block;margin:14px 0 0;font-size:clamp(20px,3vw,30px);font-weight:900;letter-spacing:.08em;
+  background:linear-gradient(transparent 62%,#ffe066 62%,#ffe066 92%,transparent 92%)}
+main{max-width:760px;margin:0 auto;padding:10px 16px 0}
+.step{background:#fff;border:3px solid #1f2a44;border-radius:20px;padding:16px 20px;box-shadow:6px 6px 0 #1f2a44}
+.step:nth-child(1){--c:#f2545b}.step:nth-child(2){--c:#ff9f1c}.step:nth-child(3){--c:#2ec4b6}.step:nth-child(4){--c:#3a86ff}
+.n{width:52px;height:52px;border-radius:50%;background:#ffd23f;color:#1f2a44;font-size:26px;border:3px solid #1f2a44}
+.step h2{font-size:clamp(24px,2.6vw,30px)}
+.step h2::after{content:"";display:block;width:2.2em;height:6px;border-radius:3px;background:var(--c);margin-top:6px}
+.btn{background:var(--c,#ff7a45);color:#fff;border:3px solid #1f2a44;box-shadow:3px 3px 0 #1f2a44;border-radius:14px}
+.step:nth-child(2) .btn{color:#1f2a44}
+.btn.ghost{background:#fff;color:#1f2a44;box-shadow:3px 3px 0 #1f2a44}
+select{border:3px solid #1f2a44}
+footer{color:#1f2a4499}
+</style></head>
+<body><section class="hero"><svg class="dd" viewBox="0 0 1200 340" preserveAspectRatio="none" aria-hidden="true">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="7">
+<circle cx="1050" cy="90" r="42" stroke="#ffb703"/><path d="M1050 22v-14M1050 172v-14M982 90h-14M1132 90h-14M1002 42l-10-10M1108 148l-10-10M1002 138l-10 10M1108 32l-10 10" stroke="#ffb703"/>
+<path d="M90 230c40-60 90-60 130 0s90 60 130 0" stroke="#3fa7d6"/>
+<path d="M140 80l14 28 30 4-22 21 6 30-28-15-28 15 6-30-22-21 30-4z" stroke="#f26b8a"/>
+<path d="M880 260c20-30 60-30 80 0 20-30 60-30 80 0" stroke="#59c36a"/>
+<path d="M300 300q30-40 60 0t60 0" stroke="#9b6be0"/>
+</g></svg><h1><span>力</span><span>行</span><span>畫</span><span>世</span><span>界</span></h1><br><p>畫出心中的世界，走進畫中的世界</p></section>
+<main><ol class="steps">
     <li class="step"><div class="n">1</div><h2>選擇場景</h2><div class="act"><select id="scene" aria-label="場景"></select></div></li>
     <li class="step"><div class="n">2</div><h2>列印著色紙</h2><div class="act"><a class="btn" id="lPrint" href="print.html">打開著色紙</a></div></li>
     <li class="step"><div class="n">3</div><h2>開啟畫世界</h2><div class="act"><a class="btn" id="lDisplay" href="display.html">開始上課</a></div></li>
     <li class="step"><div class="n">4</div><h2>上傳作品</h2><div class="act"><a class="btn" href="upload.html">手機上傳</a><a class="btn ghost" href="scan.html">掃描站</a></div></li>
-  </ol>
-</main>
-<footer class="muted">版本號：20261218<br>Created by EGO</footer>
+  </ol></main><footer>版本號：20261218<br>Created by EGO</footer>
 <script type="module">
 import { SCENES } from './js/core/registry.js';
 const sel = document.getElementById('scene');
@@ -47,18 +53,4 @@ const set = () => {
   document.getElementById('lDisplay').href = 'display.html?scene=' + sel.value;
 };
 sel.onchange = set; set();
-// 背景泡泡
-const c = document.getElementById('bg'), g = c.getContext('2d');
-const B = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random(), r: 2 + Math.random() * 8, v: 0.02 + Math.random() * 0.05 }));
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let last = performance.now();
-function draw(t) {
-  const w = c.width = c.clientWidth, h = c.height = c.clientHeight, dt = (t - last) / 1000; last = t;
-  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2;
-  for (const b of B) { if (!still) b.y -= b.v * dt; if (b.y < -0.05) { b.y = 1.05; b.x = Math.random(); } g.beginPath(); g.arc(b.x * w, b.y * h, b.r, 0, 7); g.stroke(); }
-  if (!still) requestAnimationFrame(draw);
-}
-requestAnimationFrame(draw);
-</script>
-</body>
-</html>
+</script></body></html>
