@@ -13,6 +13,8 @@ export function characterSVG(ch) {
   const det = [...(ch.details || []), ...(ch.rings || [])];
   s += det.map((d) => `<path d="${d}" fill="none" stroke="#000" stroke-width="${DET}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
   s += (ch.dots || []).map((d) => `<path d="${d}" fill="#000"/>`).join('');
+  // 從線稿圖描出來的黑線（整塊填黑，中間的洞用 evenodd 挖空）
+  s += (ch.ink || []).map((d) => `<path d="${d}" fill="#000" fill-rule="evenodd"/>`).join('');
   return s;
 }
 
@@ -58,5 +60,6 @@ export function demoTexture(ch, w, h, seed = Math.random()) {
   [...(ch.details || []), ...(ch.rings || [])].forEach((d) => g.stroke(new Path2D(d)));
   g.fillStyle = '#111';
   (ch.dots || []).forEach((d) => g.fill(new Path2D(d)));
+  (ch.ink || []).forEach((d) => g.fill(new Path2D(d), 'evenodd'));
   return c;
 }
