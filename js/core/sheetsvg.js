@@ -38,11 +38,11 @@ export function sheetSVG(ch, scene, opts = {}) {
   s += `<rect width="${PAGE.w}" height="${PAGE.h}" fill="#fff"/>`;
   for (let k = 0; k < 4; k++) s += markerSVG(markerId(ch.code, k), MARKER_POS[k][0], MARKER_POS[k][1], MARKER);
 
-  // 左上：「力行畫世界 - 場景」、角色名稱、英文名稱
-  s += `<text x="46.5" y="15.2" font-size="4.2" fill="#555" ${F}>力行畫世界 - ${esc(scene.name)}</text>`;
+  // 左上：「力行畫世界 - 場景」（灰）、角色名稱（粉圓只有一種粗細，用描邊加粗）、英文名稱
+  s += `<text x="46.5" y="14.6" font-size="4.2" fill="#8a8a8a" ${F}>力行畫世界 - ${esc(scene.name)}</text>`;
   const tsz = Math.min(14, 98 / textW(ch.name, zy));
-  s += `<text x="46" y="${17.5 + tsz * 0.86}" font-size="${tsz}" ${F}>${esc(ch.name)}</text>`;
-  s += `<text x="46.5" y="36.6" font-size="6" fill="#444" font-family="${FONT_ROUND},${FALLBACK}">${esc(ch.en)}</text>`;
+  s += `<text x="46" y="${16.8 + tsz * 0.86}" font-size="${tsz}" stroke="#000" stroke-width="${(tsz * 0.045).toFixed(2)}" stroke-linejoin="round" ${F}>${esc(ch.name)}</text>`;
+  s += `<text x="46.5" y="37.6" font-size="7.5" fill="#444" font-family="${FONT_ROUND},${FALLBACK}">${esc(ch.en)}</text>`;
 
   // 右上：角色簡介（字級自動縮到放得下）
   const intro = introOf(ch, scene);
