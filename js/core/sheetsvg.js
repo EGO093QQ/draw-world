@@ -1,31 +1,79 @@
 // 產生一整張著色紙的 SVG（mm 座標，A4 橫向）
-import { PAGE, BOX, ART, MARKER, MARKER_POS, markerId, markerSVG, SEAT, NAMEBOX } from './sheet.js';
+// opts.zhuyin = true：文字改用注音圓體（每個國字右邊附注音）
+import { PAGE, BOX, ART, MARKER, MARKER_POS, markerId, markerSVG, SEAT, SEATBOX, NAMEBOX, INTROBOX } from './sheet.js';
 import { characterSVG } from './art.js';
+import { introOf } from './intros.js';
 
-export function sheetSVG(ch, scene) {
+// 字型：一般用「粉圓」圓體，注音模式用「注音粉圓」（在 print.html 以 @font-face 載入）
+const FALLBACK = 'Noto Sans TC,PingFang TC,Microsoft JhengHei,sans-serif';
+export const FONT_ROUND = 'DW Huninn';
+export const FONT_BPMF = 'DW Bpmf Huninn';
+
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// 估計一個字的寬度（以字級為單位）：注音字型的全形字寬 1.5 倍
+function charW(c, zhuyin) {
+  return c.charCodeAt(0) < 0x2e80 ? 0.55 : (zhuyin ? 1.5 : 1);
+}
+function textW(t, zhuyin) { let w = 0; for (const c of t) w += charW(c, zhuyin); return w; }
+
+// 依寬度斷行；標點不放在行首
+const NO_START = '，。！？、；：）」』～…';
+function wrap(text, maxW, zhuyin) {
+  const lines = [];
+  let cur = '', w = 0;
+  for (const c of text) {
+    const cw = charW(c, zhuyin);
+    if (w + cw > maxW && cur && !NO_START.includes(c)) { lines.push(cur); cur = ''; w = 0; }
+    cur += c; w += cw;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+export function sheetSVG(ch, scene, opts = {}) {
+  const zy = !!opts.zhuyin;
+  const F = `font-family="${zy ? FONT_BPMF : FONT_ROUND},${FONT_ROUND},${FALLBACK}"`;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE.w}mm" height="${PAGE.h}mm" viewBox="0 0 ${PAGE.w} ${PAGE.h}">`;
   s += `<rect width="${PAGE.w}" height="${PAGE.h}" fill="#fff"/>`;
   for (let k = 0; k < 4; k++) s += markerSVG(markerId(ch.code, k), MARKER_POS[k][0], MARKER_POS[k][1], MARKER);
-  const tsz = Math.min(12, 92 / ch.name.length);
-  s += `<text x="46" y="${20 + tsz * 0.85}" font-size="${tsz}" font-weight="800" font-family="Noto Sans TC,PingFang TC,Microsoft JhengHei,sans-serif">${ch.name}</text>`;
-  s += `<text x="46.5" y="36" font-size="4.5" fill="#555" font-family="sans-serif">${ch.en}</text>`;
-  const F = 'font-family="Noto Sans TC,PingFang TC,Microsoft JhengHei,sans-serif"';
-  s += `<rect x="${NAMEBOX.x}" y="${NAMEBOX.y}" width="${NAMEBOX.w}" height="${NAMEBOX.h}" rx="2" fill="none" stroke="#000" stroke-width="0.5"/>`;
-  s += `<text x="${NAMEBOX.x + 2}" y="${NAMEBOX.y + 4.5}" font-size="3.5" fill="#777" ${F}>姓名</text>`;
+
+  // 左上：角色名稱
+  const tsz = Math.min(12, 96 / textW(ch.name, zy));
+  s += `<text x="46" y="${20 + tsz * 0.85}" font-size="${tsz}" ${F}>${esc(ch.name)}</text>`;
+  s += `<text x="46.5" y="36" font-size="4.5" fill="#555" font-family="${FONT_ROUND},${FALLBACK}">${esc(ch.en)}</text>`;
+
+  // 右上：角色簡介（字級自動縮到放得下）
+  const intro = introOf(ch, scene);
+  const I = INTROBOX;
+  let fs = zy ? 5 : 4.8, lines, lh;
+  for (;;) {
+    lh = fs * (zy ? 1.45 : 1.5);
+    lines = wrap(intro, I.w / fs, zy);
+    if (lines.length * lh <= I.h + lh - fs || fs <= 3) break;
+    fs -= 0.2;
+  }
+  const top = I.y + (I.h - (lines.length - 1) * lh - fs) / 2 + fs * 0.88;
+  lines.forEach((l, i) => { s += `<text x="${I.x}" y="${(top + i * lh).toFixed(2)}" font-size="${fs.toFixed(2)}" fill="#222" ${F}>${esc(l)}</text>`; });
+
+  // 中間：著色區
   s += `<g transform="translate(${BOX.x} ${BOX.y}) scale(${BOX.w / ART.w})">${characterSVG(ch)}</g>`;
-  // 座號塗格
-  s += `<text x="46" y="184" font-size="5" font-weight="800" ${F}>座號</text>`;
-  s += `<text x="58" y="181.2" font-size="2.8" fill="#555" ${F}>十位</text><text x="58" y="191.2" font-size="2.8" fill="#555" ${F}>個位</text>`;
+
+  // 左下：座號塗格（方框，前面「座號」上下置中）
+  const B = SEATBOX, lsz = zy ? 4 : 5, cy = B.y + B.h / 2;
+  const box = (b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="2" fill="none" stroke="#000" stroke-width="0.5"/>`;
+  const label = (t, xEnd) => `<text x="${xEnd}" y="${cy}" font-size="${lsz}" text-anchor="end" dominant-baseline="central" ${F}>${t}</text>`;
+  s += box(B) + label('座號', B.x - 2);
+  s += `<text x="${B.x + 2}" y="${SEAT.tens[0].y}" font-size="${zy ? 2.5 : 2.8}" fill="#555" dominant-baseline="central" ${F}>十位</text>`;
+  s += `<text x="${B.x + 2}" y="${SEAT.ones[0].y}" font-size="${zy ? 2.5 : 2.8}" fill="#555" dominant-baseline="central" ${F}>個位</text>`;
   for (const b of [...SEAT.tens, ...SEAT.ones]) {
     s += `<circle cx="${b.x}" cy="${b.y}" r="${SEAT.r}" fill="none" stroke="#000" stroke-width="0.35"/>`;
     s += `<text x="${b.x}" y="${b.y + 1.05}" font-size="3" text-anchor="middle" fill="#aaa" font-family="sans-serif">${b.d}</text>`;
   }
-  s += `<text x="68" y="197.5" font-size="2.6" fill="#666" ${F}>例：7 號 → 十位塗 0、個位塗 7。用鉛筆或深色筆塗滿圓圈</text>`;
-  const tip = [...ch.tip], L = 25;
-  s += `<text x="150" y="180" font-size="3.8" fill="#333" ${F}>${tip.slice(0, L).join('')}</text>`;
-  if (tip.length > L) s += `<text x="150" y="185" font-size="3.8" fill="#333" ${F}>${tip.slice(L, 2 * L).join('')}</text>`;
-  s += `<text x="150" y="191" font-size="3.2" fill="#666" ${F}>只塗線條裡面・四個角的方塊不要塗・拍照時整張紙入鏡</text>`;
-  s += `<text x="252" y="196" font-size="3" fill="#999" text-anchor="end" font-family="sans-serif">力行畫世界 · ${scene.name} #${ch.code}</text>`;
+
+  // 右下：姓名欄（前面「姓名」上下置中）
+  s += box(NAMEBOX) + label('姓名', NAMEBOX.x - 2);
+
+  s += `<text x="252" y="202" font-size="2.6" fill="#999" text-anchor="end" font-family="${FONT_ROUND},${FALLBACK}">力行畫世界 · ${esc(scene.name)} #${ch.code}</text>`;
   return s + '</svg>';
 }
-
