@@ -208,6 +208,24 @@ export function createWorld(container, scene, opts = {}) {
       return;
     }
     if (p.distanceTo(c.target) < 1.2 || Math.random() < dt * 0.05) c.target = pickTarget(c);
+    if (b.type === 'scuttle') {
+      // 螃蟹：貼著海底橫著走，走一段停一下（身體一直面向鏡頭）
+      if (Math.abs(c.target.x - p.x) < 0.5) c.target = pickTarget(c);
+      c.pause = (c.pause || 0) - dt;
+      if (c.pause <= 0 && Math.random() < dt * 0.3) c.pause = rand(0.8, 2.2);
+      const go = c.pause > 0 ? 0 : 1;
+      c.vel.x += (Math.sign(c.target.x - p.x) * speed * go - c.vel.x) * Math.min(1, dt * 4);
+      c.vel.z += ((c.target.z - p.z) * 0.08 * go - c.vel.z) * Math.min(1, dt * 2);
+      c.vel.y = 0;
+      p.addScaledVector(c.vel, dt);
+      p.x = clamp(p.x, B.x[0] - 2, B.x[1] + 2); p.z = clamp(p.z, B.z[0], B.z[1]);
+      const moving = Math.min(1, Math.abs(c.vel.x) / speed);
+      p.y = (b.floor ?? B.y[0]) - c.minY * s + Math.abs(Math.sin(now * 12 + c.wobble)) * 0.03 * moving;
+      c.mesh.rotation.y = Math.sin(now * 0.4 + c.wobble) * 0.25;
+      c.mesh.rotation.z = Math.sin(now * 12 + c.wobble) * 0.03 * moving;
+      c.mat.userData.phase.value += dt * (0.15 + moving * 0.85);
+      return;
+    }
     if (b.type === 'drift') {
       // 水母：一縮一放往上漂，慢慢沉
       const pulse = Math.max(0, Math.sin((now + c.wobble) * 2.4 * 0.5 * 2));
