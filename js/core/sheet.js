@@ -40,11 +40,14 @@ export function markerSVG(id, x, y, size) {
   return s;
 }
 
-// 座號塗格（十位 0–3、個位 0–9），圓心 mm 座標
+// 座號塗格（十位 0–3、個位 0–9），圓心 mm 座標；外面有一個方框 SEATBOX
+export const SEATBOX = { x: 55, y: 174, w: 90, h: 22 };
 export const SEAT = {
   r: 2.8,
   tens: [0, 1, 2, 3].map((d) => ({ d, x: 68 + d * 8, y: 180 })),
   ones: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => ({ d, x: 68 + d * 8, y: 190 })),
 };
-// 手寫姓名欄
-export const NAMEBOX = { x: 150, y: 13, w: 102, h: 24 };
+// 手寫姓名欄（右下，「姓名」兩個字在方框前面）
+export const NAMEBOX = { x: 172, y: 174, w: 80, h: 22 };
+// 角色簡介（右上）
+export const INTROBOX = { x: 150, y: 13, w: 102, h: 24 };

@@ -6,7 +6,11 @@
 <title>列印著色紙｜力行畫世界</title>
 <link rel="stylesheet" href="css/style.css">
 <style>
+  @font-face{font-family:'DW Huninn';src:url(fonts/huninn-sheet.woff2) format('woff2');font-display:block}
+  @font-face{font-family:'DW Bpmf Huninn';src:url(fonts/bpmf-huninn-sheet.woff2) format('woff2');font-display:block}
   @page{size:A4 landscape;margin:0}
+  .bar label{display:inline-flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}
+  .bar input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--sun)}
   .bar{position:sticky;top:0;z-index:2;background:var(--deep);color:#fff;padding:12px 16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
   .bar h2{margin:0;font-size:20px;flex:1 1 200px}
   .sheets{display:flex;flex-direction:column;align-items:center;gap:24px;padding:24px 8px}
@@ -24,6 +28,7 @@
 <div class="bar">
   <h2>列印著色紙（A4 橫印、不要縮放）</h2>
   <select id="pick" aria-label="選擇角色"></select>
+  <label><input type="checkbox" id="zhuyin"> 注音模式</label>
   <button id="print">列印</button>
   <a class="btn ghost" href="index.html">回首頁</a>
 </div>
@@ -31,7 +36,7 @@
 <script src="js/lib/cv.js"></script>
 <script src="js/lib/aruco.js"></script>
 <script type="module">
-import { sheetSVG } from './js/core/sheetsvg.js';
+import { sheetSVG, FONT_ROUND, FONT_BPMF } from './js/core/sheetsvg.js';
 import { SCENES, getScene } from './js/core/registry.js';
 
 const q = new URLSearchParams(location.search);
@@ -40,13 +45,25 @@ const pick = document.getElementById('pick');
 pick.innerHTML = `<option value="">${scene.name}：全部角色</option>` +
   scene.characters.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
 pick.value = q.get('only') || '';
+const zhuyin = document.getElementById('zhuyin');
+zhuyin.checked = q.get('zhuyin') === '1';
 
 function render() {
   const list = pick.value ? scene.characters.filter((c) => c.id === pick.value) : scene.characters;
-  document.getElementById('sheets').innerHTML = list.map((c) => `<div class="sheet" data-id="${c.id}">${sheetSVG(c, scene)}</div>`).join('');
+  document.getElementById('sheets').innerHTML = list.map((c) => `<div class="sheet" data-id="${c.id}">${sheetSVG(c, scene, { zhuyin: zhuyin.checked })}</div>`).join('');
 }
-pick.onchange = () => { const u = new URL(location); u.searchParams.set('only', pick.value); history.replaceState(0, '', u); render(); };
-document.getElementById('print').onclick = () => window.print();
+function remember() {
+  const u = new URL(location);
+  u.searchParams.set('only', pick.value);
+  if (zhuyin.checked) u.searchParams.set('zhuyin', '1'); else u.searchParams.delete('zhuyin');
+  history.replaceState(0, '', u);
+  render();
+}
+pick.onchange = remember;
+zhuyin.onchange = remember;
+// 字型下載完才列印，不然可能印出替代字型
+const fontsReady = Promise.all([FONT_ROUND, FONT_BPMF].map((f) => document.fonts.load(`10px "${f}"`, '畫'))).catch(() => {});
+document.getElementById('print').onclick = async () => { await fontsReady; window.print(); };
 render();
 </script>
 </body>
