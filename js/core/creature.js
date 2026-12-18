@@ -96,8 +96,9 @@ function buildGeometry(ch, GX) {
     const map = new Int32Array(VX * VY).fill(-1);
     for (let y = 0; y < VY; y++) for (let x = 0; x < VX; x++) {
       const i = y * VX + x; if (!used[i]) continue;
-      const t = Math.min(1, dist[i] / R);
-      const z = depth * t * (2 - t); // 拋物線：邊緣斜斜收到接縫，接縫才不會變成一圈厚牆
+      // 最外一圈（外框線那一格）壓平貼在接縫上，往內再用拋物線鼓起：側面看只剩一條細線
+      const t = Math.min(1, Math.max(0, dist[i] - 1) / (R - 1));
+      const z = depth * t * (2 - t);
       const X = snapX[i], Y = snapY[i];
       pos.push(X / GX - 0.5, (GY / 2 - Y) / GX, side ? -z : z);
       uv.push(uvX[i] / GX, 1 - uvY[i] / GY);
