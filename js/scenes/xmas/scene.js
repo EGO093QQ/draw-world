@@ -12,6 +12,8 @@ export const LANES = [
   { y: -2.2, x: [-12, 12], z: [-4.0, -3.0] },
 ];
 const RAIL_ROW = 712, TRAIN_Z = -1;   // 鐵軌在原圖的高度、小火車的深度
+// 學生畫的小火車跑的鐵軌（鏡頭在預設位置時，原圖第 712 列在 z = -1 的高度）
+export const RAIL = { y: -3.58, z: -0.9, x: [-15, 15] };
 
 // 布剪的雪花／小雪球
 function flakeTexture(shape) {
@@ -148,7 +150,7 @@ export function createEnvironment(scene, camera) {
   let trainX = null, wait = 2, nextPuff = 0, prev = 0;
 
   return {
-    update(t) {
+    update(t, _dt, creatures = []) {
       const dt = prev ? Math.min(0.05, t - prev) : 0; prev = t;
       bg.update(t);
       sparkle.update(t, dt);
@@ -161,7 +163,10 @@ export function createEnvironment(scene, camera) {
       }
       // 小火車：從左邊開進來，開出右邊後等一下再來
       const hw = halfW(TRAIN_Z), len = TW / PPU;
-      if (trainX === null) { wait -= dt; if (wait <= 0) trainX = -hw - len / 2 - 0.5; }
+      // 有學生畫的小火車在跑時，布偶小火車就先收起來（鐵軌讓給大家的火車）
+      const kidsTrain = creatures.some((c) => !c.dying && c.ch.behavior.type === 'rail');
+      if (kidsTrain) { trainX = null; wait = 3; }
+      if (trainX === null) { wait -= dt; if (wait <= 0 && !kidsTrain) trainX = -hw - len / 2 - 0.5; }
       else {
         trainX += TRAIN_SPEED * dt;
         if (trainX > hw + len / 2 + 1) { trainX = null; wait = rand(6, 12); }

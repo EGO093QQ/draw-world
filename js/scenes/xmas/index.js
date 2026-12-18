@@ -1,5 +1,5 @@
 import characters from './characters.js';
-import { createEnvironment, LANES } from './scene.js';
+import { createEnvironment, LANES, RAIL } from './scene.js';
 
 export default {
   id: 'xmas',
@@ -14,4 +14,6 @@ export default {
   // 麋鹿在天空飛（各角色用 behavior.yRange 再限制高度）
   bounds: { x: [-11, 11], y: [2.4, 5.5], z: [-6, 1] },
   walk: { ...LANES[0], lanes: LANES },
+  // 學生畫的小火車在鐵軌上跑
+  rail: RAIL,
 };

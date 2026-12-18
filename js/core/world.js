@@ -122,6 +122,16 @@ export function createWorld(container, scene, opts = {}) {
       if (b.type === 'stand') group.position.x = spotFor(c, W);
       c.pause = 0;
     }
+    if (b.type === 'rail' && scene.rail) {
+      // 火車：排在鐵軌上，跟其他火車錯開
+      const R = scene.rail, others = creatures.filter((o) => !o.dying && o.ch.behavior.type === 'rail').map((o) => o.group.position.x);
+      let best = rand(R.x[0] * 0.6, R.x[1] * 0.6), bestD = -1;
+      for (let i = 0; i < 16 && others.length; i++) {
+        const x = rand(R.x[0] * 0.6, R.x[1] * 0.6), d = Math.min(...others.map((o) => Math.abs(o - x)));
+        if (d > bestD) { bestD = d; best = x; }
+      }
+      group.position.set(best, R.y, R.z);
+    }
     if (b.type === 'cable' && scene.cables) { c.cable = Math.floor(Math.random() * scene.cables.length); c.s = rand(0.1, 0.9); }
     c.target = pickTarget(c);
     c.vel.set(Math.sign(c.target.x - group.position.x) * b.speed, 0, 0);
@@ -182,6 +192,17 @@ export function createWorld(container, scene, opts = {}) {
     if (b.type === 'stand' && scene.walk) {
       // 固定在地上不動（動作只有自己身上的小動畫）
       p.y = laneOf(c).y - c.minY * s;
+      c.mesh.rotation.set(0, 0, 0);
+      c.mat.userData.phase.value += dt;
+      return;
+    }
+    if (b.type === 'rail' && scene.rail) {
+      // 火車：沿著鐵軌一直往右開，開出畫面後從左邊再開進來
+      const R = scene.rail;
+      p.x += speed * dt;
+      if (p.x > R.x[1]) p.x = R.x[0];
+      p.y = R.y - c.minY * s + Math.abs(Math.sin(now * 9 + c.wobble)) * 0.012;
+      p.z = R.z;
       c.mesh.rotation.set(0, 0, 0);
       c.mat.userData.phase.value += dt;
       return;
@@ -278,7 +299,7 @@ export function createWorld(container, scene, opts = {}) {
     if (!paused) {
       timeUniform.value = now;
       for (let i = creatures.length - 1; i >= 0; i--) step(creatures[i], dt, now);
-      env.update && env.update(now, dt);
+      env.update && env.update(now, dt, creatures);
     }
     renderer.render(three, camera);
   }
