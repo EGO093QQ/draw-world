@@ -3,19 +3,21 @@
 // 拍照後只要找到其中三個以上，就能知道是哪個角色，也能把紙「拉正」。
 
 export const PAGE = { w: 297, h: 210 };
-export const MARKER = 28;            // 記號黑框邊長（7 格 × 4mm）
+export const MARKER = 22;            // 記號黑框邊長（7 格 × 約 3.1mm）
+const EDGE = 8;                      // 記號離紙邊的距離
 export const MARKER_CELLS = 7;
 
 // 四個記號的左上角位置
 export const MARKER_POS = [
-  [10, 10],                                    // 0 左上
-  [PAGE.w - 10 - MARKER, 10],                  // 1 右上
-  [PAGE.w - 10 - MARKER, PAGE.h - 10 - MARKER],// 2 右下
-  [10, PAGE.h - 10 - MARKER],                  // 3 左下
+  [EDGE, EDGE],                                      // 0 左上
+  [PAGE.w - EDGE - MARKER, EDGE],                    // 1 右上
+  [PAGE.w - EDGE - MARKER, PAGE.h - EDGE - MARKER],  // 2 右下
+  [EDGE, PAGE.h - EDGE - MARKER],                    // 3 左下
 ];
 
-// 著色區（角色畫在這裡），比例 1.6 : 1，對應角色圖的 1000 × 625 座標
-export const BOX = { x: 44.5, y: 40, w: 208, h: 130 };
+// 著色區（角色畫在這裡），比例 1.6 : 1，對應角色圖的 1000 × 625 座標。
+// 上下兩條記號帶（y 8–30、180–202）中間整塊都給著色區，左右可以超過記號。
+export const BOX = { x: 30.9, y: 31.5, w: 235.2, h: 147 };
 export const ART = { w: 1000, h: 625 };
 export const TEX = { w: 1024, h: 640 };
 
@@ -41,13 +43,13 @@ export function markerSVG(id, x, y, size) {
 }
 
 // 座號塗格（十位 0–3、個位 0–9），圓心 mm 座標；外面有一個方框 SEATBOX
-export const SEATBOX = { x: 55, y: 174, w: 90, h: 22 };
+export const SEATBOX = { x: 46, y: 181, w: 89, h: 20 };
 export const SEAT = {
   r: 2.8,
-  tens: [0, 1, 2, 3].map((d) => ({ d, x: 68 + d * 8, y: 180 })),
-  ones: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => ({ d, x: 68 + d * 8, y: 190 })),
+  tens: [0, 1, 2, 3].map((d) => ({ d, x: 59 + d * 8, y: 186.5 })),
+  ones: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => ({ d, x: 59 + d * 8, y: 195.5 })),
 };
 // 手寫姓名欄（右下，「姓名」兩個字在方框前面）
-export const NAMEBOX = { x: 172, y: 174, w: 80, h: 22 };
+export const NAMEBOX = { x: 184, y: 181, w: 80, h: 20 };
 // 角色簡介（右上）
-export const INTROBOX = { x: 150, y: 13, w: 102, h: 24 };
+export const INTROBOX = { x: 160, y: 9, w: 104, h: 20 };
