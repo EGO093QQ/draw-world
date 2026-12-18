@@ -8,8 +8,9 @@ import desert from '../scenes/desert/index.js';
 import savanna from '../scenes/savanna/index.js';
 import forest from '../scenes/forest/index.js';
 import school from '../scenes/school/index.js';
+import xmas from '../scenes/xmas/index.js';
 
-export const SCENES = [ocean, maokong, teahill, space, desert, savanna, forest, school];
+export const SCENES = [ocean, maokong, teahill, space, desert, savanna, forest, school, xmas];
 
 export function getScene(id) {
   return SCENES.find((s) => s.id === id) || SCENES[0];

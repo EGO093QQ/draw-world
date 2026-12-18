@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { getCharacter } from './registry.js';
 import { getKind, makeMaterial, textureFrom, timeUniform, padTexture } from './creature.js';
+import { createFx } from './fx.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -79,6 +80,17 @@ export function createWorld(container, scene, opts = {}) {
     return new THREE.Vector3(rand(B.x[0], B.x[1]), rand(y[0], y[1]), rand(B.z[0], B.z[1]));
   }
 
+  // 固定不動的角色（聖誕樹、小房子）：找一個離同一條步道上其他固定角色最遠的位置
+  function spotFor(c, W) {
+    const others = creatures.filter((o) => !o.dying && o.ch.behavior.type === 'stand' && o.lane === c.lane).map((o) => o.group.position.x);
+    let best = rand(W.x[0], W.x[1]), bestD = -1;
+    for (let i = 0; i < 16 && others.length; i++) {
+      const x = rand(W.x[0], W.x[1]), d = Math.min(...others.map((o) => Math.abs(o - x)));
+      if (d > bestD) { bestD = d; best = x; }
+    }
+    return best;
+  }
+
   async function add(rec) {
     const ch = getCharacter(rec.code);
     if (!ch) return null;
@@ -102,10 +114,12 @@ export function createWorld(container, scene, opts = {}) {
     group.position.set(rec.spawnAt ? rec.spawnAt.x : rand(-5, 5), rand(yr[0], yr[1]), rand(-1, 1.2));
     if (!kind.geometry.boundingBox) kind.geometry.computeBoundingBox();
     c.minY = kind.geometry.boundingBox.min.y; c.maxY = kind.geometry.boundingBox.max.y;
-    if (b.type === 'walk' && scene.walk) {
-      if (scene.walk.lanes) c.lane = Math.floor(Math.random() * scene.walk.lanes.length);
+    if ((b.type === 'walk' || b.type === 'stand') && scene.walk) {
+      // 角色可以用 behavior.lane 指定走哪一條步道
+      if (scene.walk.lanes) c.lane = b.lane ?? Math.floor(Math.random() * scene.walk.lanes.length);
       const W = laneOf(c);
       group.position.set(rand(W.x[0], W.x[1]), W.y, rand(W.z[0], W.z[1]));
+      if (b.type === 'stand') group.position.x = spotFor(c, W);
       c.pause = 0;
     }
     if (b.type === 'cable' && scene.cables) { c.cable = Math.floor(Math.random() * scene.cables.length); c.s = rand(0.1, 0.9); }
@@ -113,6 +127,7 @@ export function createWorld(container, scene, opts = {}) {
     c.vel.set(Math.sign(c.target.x - group.position.x) * b.speed, 0, 0);
     c.yaw = c.vel.x >= 0 ? 0 : Math.PI;
     group.scale.setScalar(0.001);
+    if (ch.fx) c.fx = createFx(ch, c);
     three.add(group);
     c.rec = rec;
     if (rec.nameImg) { try { c.nameCanvas = await toCanvas(rec.nameImg); } catch {} }
@@ -147,6 +162,7 @@ export function createWorld(container, scene, opts = {}) {
   function dispose(c) {
     three.remove(c.group);
     c.mat.dispose(); c.tex.dispose();
+    if (c.fx) c.fx.dispose();
     if (c.label) { three.remove(c.label); c.label.material.map.dispose(); c.label.material.dispose(); }
     creatures.splice(creatures.indexOf(c), 1);
   }
@@ -161,7 +177,15 @@ export function createWorld(container, scene, opts = {}) {
     c.group.scale.setScalar(Math.max(0.001, s));
     if (c.label) { c.label.position.copy(c.group.position); c.label.position.y += c.size * 0.34 + 0.28; c.label.material.opacity = c.dying ? 0 : Math.min(1, age); }
 
+    if (c.fx) c.fx.update(now, dt);
     const speed = b.speed;
+    if (b.type === 'stand' && scene.walk) {
+      // 固定在地上不動（動作只有自己身上的小動畫）
+      p.y = laneOf(c).y - c.minY * s;
+      c.mesh.rotation.set(0, 0, 0);
+      c.mat.userData.phase.value += dt;
+      return;
+    }
     if (b.type === 'cable' && scene.cables) {
       // 纜車：沿纜線前進，到站換另一條線回程
       let cb = scene.cables[c.cable];
