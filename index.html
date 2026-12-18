@@ -19,10 +19,14 @@ body{background:#f6efe2 radial-gradient(#e9dcc4 1px,transparent 1.2px) 0 0/14px 
 @media (max-width:600px){.title{width:88vw;padding:14px 16px}}
 .title h1{margin:0;color:#d9542b;font-size:clamp(34px,6vw,58px);letter-spacing:.04em}
 .title p{margin:4px 0 0;font-weight:800;font-size:clamp(16px,2.4vw,24px);color:#3b6b2a;letter-spacing:.08em}
-main{max-width:760px;margin:-120px auto 0;padding:0 16px;position:relative;z-index:3}
+main{max-width:900px;margin:-120px auto 0;padding:0 16px;position:relative;z-index:3}
 .step{background:#fffaf0;border-radius:24px;padding:18px 22px;box-shadow:0 6px 0 #e2cfae,0 14px 28px #5a3c1a22;outline:2.5px dashed #e2cfae;outline-offset:-9px}
 .n{width:52px;height:52px;border-radius:50%;background:#ffd23f;color:#3b2a1a;font-size:26px;box-shadow:inset 0 -4px 0 #e5ad12;outline:2px dashed #fff8;outline-offset:-6px}
-.step h2{font-size:clamp(24px,2.6vw,30px)}
+.step h2,.step .btn,.step select{font-size:clamp(24px,2.6vw,30px);font-weight:900}
+.step .btn,.step select{min-height:62px;padding:8px 14px;white-space:nowrap;color:inherit}
+.step .btn{color:#fff}.step .btn.ghost{color:#3b2a1a}
+.step .act{flex-basis:400px}
+.step h2{flex-basis:6em}
 .btn{background:#e8683c;box-shadow:0 4px 0 #b9471f;border-radius:16px}
 .btn.ghost{background:#fff;color:#3b2a1a;box-shadow:inset 0 0 0 2.5px #3b2a1a,0 4px 0 #d9c7a6}
 select{border:2.5px solid #d9c7a6;background:#fff}
