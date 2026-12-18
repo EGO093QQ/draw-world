@@ -97,7 +97,7 @@ function buildGeometry(ch, GX) {
     for (let y = 0; y < VY; y++) for (let x = 0; x < VX; x++) {
       const i = y * VX + x; if (!used[i]) continue;
       const t = Math.min(1, dist[i] / R);
-      const z = depth * Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t)));
+      const z = depth * t * (2 - t); // 拋物線：邊緣斜斜收到接縫，接縫才不會變成一圈厚牆
       const X = snapX[i], Y = snapY[i];
       pos.push(X / GX - 0.5, (GY / 2 - Y) / GX, side ? -z : z);
       uv.push(uvX[i] / GX, 1 - uvY[i] / GY);
