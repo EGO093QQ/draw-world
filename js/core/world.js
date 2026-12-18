@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { getCharacter } from './registry.js';
 import { getKind, makeMaterial, textureFrom, timeUniform, padTexture } from './creature.js';
+import { createSocial } from './social.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -79,6 +80,9 @@ export function createWorld(container, scene, opts = {}) {
     return new THREE.Vector3(rand(B.x[0], B.x[1]), rand(y[0], y[1]), rand(B.z[0], B.z[1]));
   }
 
+  // 角色之間的互動（打招呼、追逐、騎在背上…）
+  const social = createSocial({ three, scene, creatures, laneOf, pickTarget });
+
   async function add(rec) {
     const ch = getCharacter(rec.code);
     if (!ch) return null;
@@ -119,6 +123,7 @@ export function createWorld(container, scene, opts = {}) {
     setLabel(c);
     env.burst && env.burst(group.position, 40);
     creatures.push(c);
+    social.onAdd(c);
     if (existing) remove(existing.id);
     const alive = creatures.filter((x) => !x.dying);
     if (alive.length > max) remove(alive[0].id);
@@ -161,6 +166,8 @@ export function createWorld(container, scene, opts = {}) {
     c.group.scale.setScalar(Math.max(0.001, s));
     if (c.label) { c.label.position.copy(c.group.position); c.label.position.y += c.size * 0.34 + 0.28; c.label.material.opacity = c.dying ? 0 : Math.min(1, age); }
 
+    // 正在演互動的角色，這一格由互動劇本決定動作
+    if (c.act && social.run(c, dt, now, s)) return;
     const speed = b.speed;
     if (b.type === 'cable' && scene.cables) {
       // 纜車：沿纜線前進，到站換另一條線回程
@@ -254,6 +261,7 @@ export function createWorld(container, scene, opts = {}) {
     if (!paused) {
       timeUniform.value = now;
       for (let i = creatures.length - 1; i >= 0; i--) step(creatures[i], dt, now);
+      social.tick(dt);
       env.update && env.update(now, dt);
     }
     renderer.render(three, camera);
@@ -261,7 +269,7 @@ export function createWorld(container, scene, opts = {}) {
   if (opts.manual) frame(); else renderer.setAnimationLoop(frame);
 
   return {
-    add, remove, update, refreshLabels, creatures, renderer, camera, three, frame,
+    add, remove, update, refreshLabels, creatures, social, renderer, camera, three, frame,
     clear() { creatures.forEach((c) => (c.dying = performance.now() / 1000)); },
     setPaused(v) { paused = v; },
   };

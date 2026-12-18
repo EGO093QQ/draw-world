@@ -1,0 +1,34 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>互動測試</title>
+<style>html,body{margin:0;height:100%;background:#000}#stage{position:absolute;inset:0}</style></head><body><div id="stage"></div>
+<script type="module">
+// 角色互動測試頁：test/interact.html?scene=ocean
+//   手動推進時間（step），可以把角色放到指定位置、強制演出某個互動，方便截圖檢查。
+let fake = 0;
+const realNow = performance.now.bind(performance);
+const manual = new URLSearchParams(location.search).has('manual');
+if (manual) performance.now = () => fake;
+const { getScene } = await import('../js/core/registry.js');
+const { createWorld } = await import('../js/core/world.js');
+const { demoTexture } = await import('../js/core/art.js');
+const { TEX } = await import('../js/core/sheet.js');
+const q = new URLSearchParams(location.search);
+const scene = getScene(q.get('scene'));
+const world = createWorld(document.getElementById('stage'), scene, { manual, preserve: true, labelFor: () => null });
+window.world = world;
+let n = 0;
+window.addChar = async (code, x, opts = {}) => {
+  const ch = scene.characters.find((c) => c.code === code);
+  const c = await world.add({ id: 'c' + (n++), code, name: '', image: demoTexture(ch, TEX.w, TEX.h, opts.seed ?? Math.random()), spawnAt: x != null ? { x } : null });
+  if (opts.lane != null) c.lane = opts.lane;
+  if (x != null) c.group.position.x = x;
+  if (opts.y != null) c.group.position.y = opts.y;
+  if (opts.z != null) c.group.position.z = opts.z;
+  c.target = c.group.position.clone();
+  return c.id;
+};
+window.get = (id) => world.creatures.find((c) => c.id === id);
+window.step = (sec, fps = 30) => { for (let i = 0; i < sec * fps; i++) { fake += 1000 / fps; world.frame(); } };
+window.force = (id) => world.social.force(id);
+window.rules = () => world.social.rules.map((r) => r.id);
+window.ready = true;
+</script></body></html>
